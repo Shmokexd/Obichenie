@@ -1,0 +1,4608 @@
+;
+        } // опечатки: «дюбил», «саморес», «герметк»
+        return false;
+      });
+    return ok ? sc : 0;
+  }
+  function matches(hay, q) {
+    return matchScore(hay, q) > 0;
+  }
+  function taskHits(q) {
+    var nq = " " + q + " ";
+    return (window.TASKS || []).filter(function (T) {
+      return (
+        matches(T.t, q) ||
+        T.k.some(function (k) {
+          k = norm(k);
+          return nq.indexOf(k) >= 0 || (q.length >= 4 && k.indexOf(q) === 0);
+        })
+      );
+    });
+  }
+  function taskCard(T) {
+    return (
+      '<section class="ios-sec taskc ios"><h4>Задача покупателя</h4><div class="ios-card"><div class="task-h"><b>' +
+      esc(T.t) +
+      "</b><span>" +
+      esc(T.tip) +
+      "</span></div>" +
+      T.items
+        .map(function (it) {
+          var href = salesLink(it[0]),
+            img = linkImg(it[0]);
+          if (!href) return "";
+          var name = it[0].indexOf("g:") === 0 ? it[0].slice(2) : (PIC[it[0].slice(2)] || {}).t || "";
+          return (
+            '<button class="sale task-it" data-go="' +
+            href +
+            '">' +
+            (img
+              ? '<div class="sale-img"><img src="' + esc(img) + '" alt="" loading="lazy"></div>'
+              : '<div class="sale-img"></div>') +
+            '<div class="sale-txt"><span class="sale-t">' +
+            esc(name) +
+            '</span><span class="sale-a">' +
+            esc(it[1]) +
+            "</span></div></button>"
+          );
+        })
+        .join("") +
+      "</div></section>"
+    );
+  }
+  function searchBox(ph) {
+    return (
+      '<div class="search-wrap"><input class="search" id="encSearch" type="search" enterkeyhint="search" placeholder="' +
+      esc(ph) +
+      '" value="' +
+      esc(encQuery) +
+      '" aria-label="Поиск по каталогу"></div><div id="searchOut"></div>'
+    );
+  }
+  function bindSearch(scopeSubs) {
+    var input = document.getElementById("encSearch"),
+      out = document.getElementById("searchOut");
+    var t = null;
+    function run() {
+      var q = norm(encQuery.trim());
+      var rest = document.getElementById("catBody");
+      if (!q) {
+        out.innerHTML = "";
+        if (rest) rest.hidden = false;
+        return;
+      }
+      if (rest) rest.hidden = true;
+      var found = [],
+        tasks = scopeSubs.length > 3 && location.hash.indexOf("#/pick") === 0 ? taskHits(q) : [];
+      scopeSubs.forEach(function (s) {
+        s.types.forEach(function (p) {
+          var e = ENC[p.k];
+          var hay =
+            p.t +
+            " " +
+            p.n +
+            " " +
+            (e.aka || "") +
+            " " +
+            linesOf(p.k)
+              .map(function (l) {
+                return l.t + " " + l.b + " " + l.cols.join(" ");
+              })
+              .join(" ");
+          var sc = matchScore(hay, q, p.t);
+          if (sc) found.push([sc, typeCard(p, q)]);
+        });
+        s.cards.forEach(function (c) {
+          var X = CARDX[c.t] || {};
+          var hay =
+            c.t +
+            " " +
+            c.types
+              .map(function (t) {
+                var z = {};
+                t.v.forEach(function (v) {
+                  if (v[2]) z[v[2]] = 1;
+                });
+                return t.t + " " + t.br.join(" ") + " " + Object.keys(z).join(" ");
+              })
+              .join(" ") +
+            " " +
+            (X.top || "");
+          var sc2 = matchScore(hay, q, c.t);
+          if (sc2) found.push([sc2, gcardTile(c, q)]);
+        });
+      });
+      found = found
+        .sort(function (x, y) {
+          return y[0] - x[0];
+        })
+        .map(function (x) {
+          return x[1];
+        });
+      out.innerHTML =
+        tasks.map(taskCard).join("") +
+        (found.length
+          ? '<section class="stack"><div class="group-head"><h2 class="h2">Найдено</h2><span class="eyebrow">' +
+            found.length +
+            '</span></div><div class="pgrid">' +
+            found.slice(0, 60).join("") +
+            "</div></section>"
+          : tasks.length
+            ? ""
+            : '<div class="empty">Ничего не нашлось. Попробуйте другое слово.</div>');
+      packImgs(out);
+    }
+    input.addEventListener("input", function () {
+      encQuery = input.value;
+      clearTimeout(t);
+      t = setTimeout(run, 150);
+    });
+    run();
+  }
+  // ---- плитки, которые «делятся» (каталог: раздел → подраздел → карточка) ----
+  var SHAPES = ["M12 4a8 8 0 1 0 0 16a8 8 0 0 0 0-16z", "M5 5h14v14H5z", "M12 4l9 16H3z", "M12 3l9 9l-9 9l-9-9z"];
+  function stile(go, t, img, hue, n, unit, i, q, ex) {
+    ex = ex || {};
+    var pic = img
+      ? '<img src="' + esc(img) + '" alt="" loading="lazy" onerror="this.remove()">'
+      : '<span class="stile-nophoto">Фото не загружено</span>';
+    return (
+      '<button class="stile" data-go="' +
+      go +
+      '"' +
+      (ex.nosplit ? "" : " data-split") +
+      ' style="--h:' +
+      Math.round(hue) +
+      '" aria-label="' +
+      esc(t) +
+      (n ? ", " + n + " " + unit : "") +
+      (ex.sub ? ". " + esc(ex.sub) : "") +
+      '">' +
+      (ex.badge ? '<span class="stile-badge ' + (ex.badgeCls || "") + '">' + esc(ex.badge) + "</span>" : "") +
+      (n
+        ? '<span class="stile-n"><svg viewBox="0 0 12 12" aria-hidden="true"><rect width="5" height="5" rx="1"/><rect x="7" width="5" height="5" rx="1"/><rect y="7" width="5" height="5" rx="1"/><rect x="7" y="7" width="5" height="5" rx="1"/></svg>' +
+          n +
+          "</span>"
+        : "") +
+      '<span class="stile-img">' +
+      pic +
+      "</span><b>" +
+      (q ? highlight(t, q) : esc(t)) +
+      "</b>" +
+      (ex.sub ? '<span class="stile-sub">' + esc(ex.sub) + "</span>" : "") +
+      "</button>"
+    );
+  }
+  function secImg(sec) {
+    return PHOTOS[sec.img]
+      ? PHOTOS[sec.img].src
+      : (
+          sec.subs.filter(function (x) {
+            return x.img;
+          })[0] || {}
+        ).img;
+  }
+  // «что внутри» раздела: первые подразделы маленькими буквами
+  function insideOf(sec) {
+    return sec.subs
+      .slice(0, 4)
+      .map(function (x) {
+        return x.t.split(/[,(]/)[0].trim().toLowerCase();
+      })
+      .join(", ");
+  }
+  function sectionGrid(fit, inside) {
+    var perf = SUB["krepezh/perforirovannyy-krepezh"],
+      tiles = CATALOG.map(function (sec, i) {
+        return stile(
+          "#/c/" + sec.id,
+          sec.t,
+          secImg(sec),
+          sec.hue,
+          sec.subs.length,
+          plural(sec.subs.length, "подраздел", "подраздела", "подразделов"),
+          i,
+          null,
+          inside ? { sub: insideOf(sec) } : null
+        );
+      });
+    // ярлык на «Перфорированный крепёж» четвёртой плиткой — его часто ищут отдельно от «Крепежа»
+    if (perf)
+      tiles.splice(
+        3,
+        0,
+        stile(
+          "#/c/krepezh/perforirovannyy-krepezh",
+          "Перфорированный крепёж",
+          perf.img,
+          perf.hue,
+          perf.n,
+          plural(perf.n, "товар", "товара", "товаров"),
+          3,
+          null,
+          { nosplit: 1, sub: "уголки, пластины, опоры" }
+        )
+      );
+    return '<div class="sgrid2' + (fit ? '" data-fit' : ' sgrid-fill"') + ">" + tiles.join("") + "</div>";
+  }
+  function levelBar(n) {
+    return ""; // индикатор уровня убран: экран листается вниз, точки путали
+    return (
+      '<div class="lvl" aria-label="Уровень ' +
+      n +
+      ' из 4">' +
+      [1, 2, 3, 4]
+        .map(function (i) {
+          return "<i" + (i === n ? ' class="on"' : "") + "></i>";
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+  // сетка на весь экран: число колонок и высота плиток подбираются под количество групп
+  function fitGrids() {
+    Array.prototype.forEach.call(app.querySelectorAll(".sgrid2[data-fit]"), function (g) {
+      var tiles = [].filter.call(g.children, function (x) {
+          return x.classList.contains("stile");
+        }),
+        n = tiles.length;
+      if (!n) return;
+      var gap = 12,
+        W = g.clientWidth,
+        top = g.getBoundingClientRect().top + window.scrollY;
+      var tb = document.querySelector(".tabbar"),
+        H = window.innerHeight - top - (tb ? tb.offsetHeight : 64) - 20;
+      var best = null;
+      for (var c = 1; c <= n; c++) {
+        var rows = Math.ceil(n / c),
+          w = (W - gap * (c - 1)) / c,
+          h = (H - gap * (rows - 1)) / rows;
+        if (w < 140) break;
+        var th = Math.min(h, w * 1.3);
+        if (th < w * 0.72 || th < 150) continue;
+        var area = w * th;
+        if (!best || area > best.area) best = { c: c, th: th, area: area };
+      }
+      if (!best) {
+        var c2 = Math.max(2, Math.floor((W + gap) / (160 + gap))),
+          w2 = (W - gap * (c2 - 1)) / c2;
+        best = { c: c2, th: Math.min(w2 * 1.2, 300) };
+      }
+      g.style.gridTemplateColumns = "repeat(" + best.c + ", minmax(0, 1fr))";
+      tiles.forEach(function (t) {
+        t.style.height = Math.round(best.th) + "px";
+        t.style.aspectRatio = "auto";
+      });
+    });
+  }
+  var fitT = null;
+  window.addEventListener("resize", function () {
+    clearTimeout(fitT);
+    fitT = setTimeout(fitGrids, 120);
+  });
+  // картинка и цвет урока
+  var GROUP_HUE = { Основы: 50, Крепёж: 265, Химия: 28, Инструмент: 205 };
+  function modHue(m) {
+    var sec = SEC[GROUP_SEC[m.group]];
+    return sec ? sec.hue : GROUP_HUE[m.group] || 50;
+  }
+  function modImg(m) {
+    if (m.img && PHOTOS[m.img]) return (PHOTOS[m.img + "_sq"] || PHOTOS[m.img]).src; // квадратный вариант для плиток и значков
+    var ks = (PIC_MODULES[m.id] || []).filter(function (k) {
+      return PHOTOS[k];
+    });
+    if (ks.length) return PHOTOS[ks[0]].src;
+    var MOD_PIC = {
+      glue: ["gl_heavy", "gl_univ"],
+      solvents: ["sv_wd40", "sv_646"],
+      paint: ["pt_pf115", "sm_tile"],
+      safety: ["pt_aerosol", "sv_acetone"],
+      cases: ["an_ring", "an_wedge"]
+    };
+    var kp = (MOD_PIC[m.id] || []).filter(function (k) {
+      return PHOTOS[k];
+    })[0];
+    if (kp) return PHOTOS[kp].src;
+    // у новых уроков картинки нет в справочнике — берём фото карточки товара
+    var MOD_CARD = {
+      base: "Дюбель универсальный",
+      strength: "Винт под шестигранник, цилиндрическая голова (DIN 912)",
+      fit: "Дюбель универсальный",
+      coat: "Болт, полная резьба (DIN 933 / ГОСТ 7798)",
+      cable: "Кабели и провода силовые",
+      install: "Розетки"
+    };
+    var c = GCARD_BY_T[MOD_CARD[m.id]];
+    return c && c.ph ? c.ph : "";
+  }
+  function moduleTile(m, target, i) {
+    var st = moduleStatus(m);
+    return stile(target, m.title, modImg(m), modHue(m), 0, "", i, null, {
+      sub: m.code,
+      badge: st.text,
+      badgeCls: st.cls,
+      nosplit: true
+    });
+  }
+  function photoOf(k) {
+    return PHOTOS[k] ? PHOTOS[k].src : "";
+  }
+  // анимация: вперёд — новая сетка вырастает из нажатой плитки, назад — «садится» на место
+  var splitFrom = null,
+    splitDepth = -1;
+  // экран товара: цветная плашка разворачивается из плитки на весь экран и тает
+  function playOpen() {
+    var from = splitFrom;
+    splitFrom = null;
+    splitDepth = 4;
+    var main = document.getElementById("main");
+    if (!from || !main || !main.animate) return;
+    var k = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.01 : 1;
+    var r = from.r,
+      W = innerWidth,
+      H = innerHeight;
+    var gh = document.createElement("div");
+    gh.className = "split-ghost split-ghost-fixed";
+    gh.style.cssText = "background:" + from.c + ";border-radius:" + from.rad + "px";
+    document.body.appendChild(gh);
+    gh.animate(
+      [
+        {
+          transform: "translate(" + r.left + "px," + r.top + "px) scale(" + r.width / W + "," + r.height / H + ")",
+          opacity: 1,
+          borderRadius: from.rad + "px"
+        },
+        { transform: "none", opacity: 1, offset: 0.55, borderRadius: "0px" },
+        { transform: "none", opacity: 0, borderRadius: "0px" }
+      ],
+      { duration: 640 * k, easing: "cubic-bezier(0.22, 0.9, 0.28, 1)" }
+    ).onfinish = function () {
+      gh.remove();
+    };
+    main.animate(
+      [
+        { opacity: 0, transform: "translateY(12px)" },
+        { opacity: 1, transform: "none" }
+      ],
+      { duration: 380 * k, delay: 260 * k, easing: "cubic-bezier(0.2, 0.9, 0.3, 1)", fill: "backwards" }
+    );
+  }
+  document.addEventListener(
+    "click",
+    function (e) {
+      var el = e.target.closest("[data-split]");
+      splitFrom = el
+        ? {
+            r: el.getBoundingClientRect(),
+            c: getComputedStyle(el).backgroundColor,
+            rad: parseFloat(getComputedStyle(el).borderTopLeftRadius) || 20
+          }
+        : null;
+    },
+    true
+  );
+  function playSplit(depth) {
+    var from = splitFrom,
+      fwd = !!from && depth > splitDepth;
+    splitFrom = null;
+    splitDepth = depth;
+    var grid = app.querySelector("#catBody .sgrid2, #catBody .split-target");
+    if (!grid || !grid.animate) return;
+    var k = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches ? 0.01 : 1;
+    var tiles = [].slice.call(grid.children),
+      n = tiles.length;
+    var step = fwd ? Math.min(70, 560 / Math.max(n, 1)) : Math.min(30, 300 / Math.max(n, 1));
+    if (fwd) {
+      var g = grid.getBoundingClientRect(),
+        r = from.r,
+        sc = r.width / g.width;
+      grid.style.transformOrigin = "0 0";
+      grid.animate(
+        [
+          { transform: "translate(" + (r.left - g.left) + "px," + (r.top - g.top) + "px) scale(" + sc + ")" },
+          { transform: "none" }
+        ],
+        { duration: 520 * k, easing: "cubic-bezier(0.22, 0.9, 0.28, 1)" }
+      );
+      var ghost = document.createElement("div");
+      ghost.className = "split-ghost";
+      ghost.style.cssText =
+        "height:" + Math.min(r.height / sc, g.height + 40) + "px;background:" + from.c + ";border-radius:" + from.rad / sc + "px";
+      grid.appendChild(ghost);
+      ghost.animate([{ opacity: 1 }, { opacity: 0 }], {
+        duration: 420 * k,
+        delay: 110 * k,
+        easing: "ease-in",
+        fill: "both"
+      }).onfinish = function () {
+        ghost.remove();
+      };
+    } else {
+      grid.style.transformOrigin = "50% 0";
+      grid.animate(
+        [
+          { opacity: 0, transform: "scale(1.14)" },
+          { opacity: 1, transform: "none" }
+        ],
+        { duration: 380 * k, easing: "cubic-bezier(0.2, 0.8, 0.3, 1)" }
+      );
+    }
+    tiles.forEach(function (t, i) {
+      t.animate(
+        [
+          { opacity: 0, transform: "scale(0.7)" },
+          { opacity: 1, transform: "none" }
+        ],
+        {
+          duration: 380 * k,
+          delay: ((fwd ? 150 : 0) + i * step) * k,
+          easing: "cubic-bezier(0.2, 0.9, 0.3, 1)",
+          fill: "backwards"
+        }
+      );
+    });
+  }
+  // ---- два режима вкладки «Товары»: каталог для изучения и подбор товара покупателю ----
+  function encSeg(on) {
+    return (
+      '<div class="seg encseg" role="group" aria-label="Режим"><button data-go="#/enc" aria-pressed="' +
+      (on === "cat") +
+      '">📚 Каталог</button><button data-go="#/pick" aria-pressed="' +
+      (on === "pick") +
+      '">🧭 Подбор товара</button></div>'
+    );
+  }
+  function viewCase(id) {
+    var c = (window.CASES || []).filter(function (x) {
+      return x.id === id;
+    })[0];
+    if (!c) return go("#/pick");
+    function kv(k, v) {
+      return '<div class="row kv"><span>' + esc(k) + "</span><b>" + esc(v) + "</b></div>";
+    }
+    var html =
+      '<div class="fc ios"><h1 class="ios-title">' +
+      esc(c.t) +
+      "</h1>" +
+      '<section class="ios-sec"><h4>Условие</h4><div class="ios-card">' +
+      kv("Что вешаем", c.what) +
+      kv("Вес", "≈ " + c.kg + " кг") +
+      kv("Как тянет", c.load) +
+      kv("Рывки", c.dyn ? "да — нужен запас" : "нет") +
+      kv("Основание", c.base) +
+      "</div></section>" +
+      '<section class="ios-sec"><h4>Что дать</h4><div class="ios-card">' +
+      c.give
+        .map(function (g) {
+          var href = salesLink(g[2]);
+          return (
+            (href ? '<button class="row qa" data-go="' + href + '">' : '<div class="row qa">') +
+            '<i class="ri ri-ok">✓</i><span><b>' +
+            esc(g[0]) +
+            "</b>" +
+            esc(g[1]) +
+            "</span>" +
+            (href ? '<i class="chev">›</i></button>' : "</div>")
+          );
+        })
+        .join("") +
+      "</div></section>" +
+      '<section class="ios-sec"><h4>Почему</h4><div class="ios-card ios-pad"><p style="margin:0">' +
+      esc(c.why) +
+      "</p></div></section>" +
+      (c.check
+        ? '<section class="ios-sec"><h4>Проверьте</h4><div class="ios-card"><div class="row"><i class="ri ri-err">!</i><span>' +
+          esc(c.check) +
+          "</span></div></div></section>"
+        : "") +
+      '<section class="ios-sec"><h4>Нельзя давать</h4><div class="ios-card">' +
+      c.no
+        .map(function (n) {
+          return '<div class="row"><i class="ri ri-err">✕</i><span><b>' + esc(n[0]) + "</b> — " + esc(n[1]) + "</span></div>";
+        })
+        .join("") +
+      "</div></section></div>";
+    render(html, { title: "Ситуация", back: "#/pick", tab: "enc" });
+  }
+  function viewPick() {
+    var all = [];
+    CATALOG.forEach(function (s) {
+      all = all.concat(s.subs);
+    });
+    var wz = Object.keys(WIZ)
+      .map(function (k) {
+        return WIZ[k];
+      })
+      .filter(function (W) {
+        return SUB[W.sub];
+      });
+    var html =
+      '<div class="stack"><h1 class="h-display">Что нужно покупателю?</h1>' +
+      '<p class="muted" style="margin:0">Напишите задачу или выберите раздел — приложение задаст вопросы и подскажет товар.</p></div>' +
+      searchBox("«повесить телевизор», «течёт резьба», «клоп», «болгарка»…") +
+      '<div class="taskchips" aria-label="Частые задачи">' +
+      (window.TASKS || [])
+        .map(function (T) {
+          return '<button type="button" data-tq="' + esc(T.t) + '">' + esc(T.t) + "</button>";
+        })
+        .join("") +
+      "</div>" +
+      ((window.CASES || []).length
+        ? '<section class="stack"><h2 class="h2">Готовые ситуации</h2><p class="muted" style="margin:0">Что вешаем, сколько весит, во что — и что дать.</p><div class="cases">' +
+          CASES.map(function (c) {
+            return (
+              '<button class="casec" data-go="#/case/' +
+              c.id +
+              '"><b>' +
+              esc(c.t) +
+              "</b><span>" +
+              esc(c.base) +
+              " · " +
+              c.kg +
+              " кг · " +
+              esc(c.load) +
+              (c.dyn ? " · рывки" : "") +
+              "</span></button>"
+            );
+          }).join("") +
+          "</div></section>"
+        : "") +
+      '<div id="catBody" class="stack"><h2 class="h2">Подобрать вопросами</h2><div class="sgrid2">' +
+      wz
+        .map(function (W, i) {
+          var sub = SUB[W.sub];
+          return stile("#/w/" + W.key + "/", W.t, sub.img, sub.hue, 0, "", i, null, { sub: W.nodes[W.start].q, nosplit: true });
+        })
+        .join("") +
+      "</div></div>";
+    render(html, { title: "Подбор", back: "#/enc", backLabel: "Ассортимент", tab: "enc", wide: true });
+    bindSearch(all);
+    Array.prototype.forEach.call(app.querySelectorAll("[data-tq]"), function (b) {
+      b.addEventListener("click", function () {
+        var i = document.getElementById("encSearch");
+        i.value = b.getAttribute("data-tq");
+        i.dispatchEvent(new Event("input"));
+        i.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
+    });
+  }
+  var COMPARE_GUIDE = [[0,"Полная или неполная резьба",["bolt_933","DIN 933","Резьба почти до головки.","Регулировка гайкой по длине, тонкие пакеты деталей.","Резьбовая часть может попадать в плоскость среза."],["bolt_931","DIN 931","У головки гладкий участок стержня.","Соединения, где нужен гладкий стержень в зоне стыка.","Гайка не пройдёт на гладкий участок."],"Подбирай длину резьбы по толщине пакета. В расчётном узле учитывай класс прочности и положение плоскости среза.","Покупать DIN 931 вместо 933 той же длины, не проверив, сможет ли гайка стянуть детали."],[0,"Обычная или увеличенная шайба",["washer_125","DIN 125","Небольшой наружный диаметр.","Обычные болтовые соединения с подходящим отверстием.","Малая опорная площадь."],["washer_9021","DIN 9021","Широкое кольцо при том же внутреннем диаметре.","Распределение давления по большей площади, например на древесине или тонком листе.","Нужно место вокруг отверстия; сама шайба не компенсирует слабое основание."],"Если важна большая опорная площадь, проверь наружный диаметр и жёсткость шайбы.","Считать увеличенную шайбу автоматическим усилением любого соединения."],[0,"Обычная или самоконтрящаяся гайка",["nut_934","DIN 934","Шестигранная гайка без вставки.","Обычные резьбовые соединения.","При вибрации может потребоваться предусмотренное конструкцией стопорение."],["nut_985","DIN 985","В верхней части неметаллическое стопорное кольцо.","Соединения, где нужно сопротивление самопроизвольному отворачиванию.","Ограничения по температуре и повторному применению зависят от изделия."],"Проверь шаг, диаметр, класс гайки и условия работы.","Наворачивать самоконтрящуюся гайку на слишком короткий болт, не обеспечив полное зацепление резьбы со вставкой."],[1,"Уголок или соединительная пластина",["pf_angle","Уголок","Две полки под углом, отверстия для крепежа.","Соединение элементов под углом.","Габариты полок должны подходить к узлу."],["pf_plate","Пластина","Плоская перфорированная полоса.","Соединение деталей в одной плоскости.","Не заменяет угловой соединитель в произвольном нагруженном узле."],"Для ненесущего соединения выбор начинают с геометрии. Для несущего — с проекта и таблиц изготовителя.","Разгибать уголок или самостоятельно гнуть пластину, считая её равноценной заводскому соединителю."],[1,"Опора бруса или уголок",["pf_hanger","Опора бруса","Охватывает конец балки снизу и с боков.","Опирание торца балки на другой элемент.","Размер и крепёж должны соответствовать системе и расчёту."],["pf_angle","Уголок","Две полки, без ложа под балку.","Угловые соединения, фиксация деталей по схеме.","Не всякий уголок рассчитан на опирание балки."],"Если балку нужно подвесить или опереть торцом, ищи рассчитанную на это опору нужной ширины.","Заменять несущую опору двумя произвольными уголками."],[1,"Монтажная лента или пластина",["pf_tape","Перфорированная лента","Гибкая узкая лента с рядом отверстий.","Обхват и фиксация лёгких элементов в пределах назначения изделия.","Не предназначена для произвольных несущих узлов."],["pf_plate","Соединительная пластина","Плоская более жёсткая деталь с отверстиями.","Плоские соединения деталей.","Не подходит для обхвата без предусмотренной формовки."],"Если нужна гибкая обвязка, смотри ленту подходящего назначения; для плоского стыка — пластину.","Выбирать только по количеству отверстий, игнорируя толщину и допустимое усилие."],[2,"Распорный или универсальный дюбель",["dw_nylon","Распорный","Разрезы и распорные зоны корпуса.","Плотные основания, предусмотренные изготовителем.","В пустоте обычный распор может не сработать."],["dw_universal","Универсальный","Корпус рассчитан на распор или деформацию в пустоте.","Плотные и некоторые пустотелые основания по инструкции.","Не любой универсальный дюбель разрешён для любого основания."],"Сначала выясни материал стены, затем нагрузку, толщину детали и разрешённые параметры дюбеля и шурупа.","Использовать обычный распорный дюбель в пустоте, где ему не во что упереться."],[2,"Molly или Driva",["dw_molly","Molly","Металлическая втулка с прорезями и винтом.","Листовое основание: втулка раскрывается с обратной стороны.","Важны толщина листа, полость и правильная установка."],["dw_driva","Driva","Короткий корпус с крупной наружной резьбой.","Подходящий гипсокартон, вкручивание непосредственно в лист.","Нагрузка ограничена характеристиками конкретного изделия."],"Уточни, сколько слоёв ГКЛ, их толщину, глубину полости и усилие. Тяжёлые предметы требуют проверки каркаса или закладной.","Обещать одинаковую нагрузку для любого Molly или Driva."],[2,"Дюбель-гвоздь или рамный дюбель",["dw_nail","Дюбель-гвоздь","Дюбель с забивным шурупом-гвоздём.","Быстрый сквозной монтаж деталей по назначению изделия.","Не замена креплению для ответственных нагрузок."],["dw_frame","Рамный дюбель","Удлинённый корпус и винт.","Сквозное крепление рам, брусков и других деталей по допуску.","Нужно выдержать эффективную глубину анкеровки."],"Учитывай толщину детали и ненесущих слоёв, остаток длины должен обеспечить требуемую анкеровку.","Считать, что вся длина рамного дюбеля находится в несущей стене."],[3,"Клиновой или втулочный анкер",["an_wedge","Клиновой","Шпилька с гайкой и распорным клипом на конце.","Бетон, для которого предусмотрен допуск анкера.","Нужны требуемые глубина, расстояния до края и момент затяжки."],["an_sleeve","Втулочный","Распорная втулка вокруг болта или шпильки.","Основания, прямо указанные производителем.","Не всякий втулочный анкер разрешён для кирпича."],"Выбирай по основанию, схеме нагрузки и допуску, а не только по диаметру анкера.","Ставить клиновой анкер в пустотелый кирпич или выбирать нагрузку по одному диаметру."],[3,"Латунный или стальной забивной анкер",["an_brass","Латунный распорный","Втулка с внутренней резьбой и продольными прорезями.","Крепление метрической шпилькой или болтом в допустимом основании.","Нужна правильная глубина вворачивания и допуск изделия."],["an_dropin","Стальной забивной","Втулка с внутренней резьбой и распорным элементом внутри.","Подготовленная анкерная точка в бетоне по допуску.","Раскрывается предусмотренным установочным инструментом."],"Уточни, какой тип анкерной точки нужен, размер резьбы и основание.","Пытаться раскрыть забивной анкер только затяжкой болта, если требуется установочный инструмент."],[3,"Рамный или клиновой анкер",["an_frame","Металлический рамный","Длинная втулка с винтом для сквозного монтажа.","Крепление рам и других деталей в предусмотренном основании.","Не является универсальным креплением тяжёлых консолей."],["an_wedge","Клиновой","Шпилька, гайка и клип.","Расчётное крепление в бетоне при соблюдении допуска.","Нельзя переносить допуск на другие основания."],"Для рамы важна толщина профиля; для нагруженной консоли — расчёт усилий, геометрия и допуск анкера.","Менять тип анкера только потому, что его длина совпадает."],[4,"Акрил или санитарный силикон",["sl_acryl","Акриловый герметик","По цвету надёжно не определяется — смотри этикетку.","Малоподвижные трещины и швы под покраску, если это разрешено.","Обычный акрил не для постоянного контакта с водой."],["sl_sanit","Санитарный силикон","На этикетке указано, что предназначен для санитарных швов.","Влажные помещения, совместимые поверхности.","Обычно не окрашивается; состав и адгезия зависят от продукта."],"Под окрашивание ищи подходящий акрил; для влажного эластичного шва — совместимый санитарный силикон.","Выбирать герметик только по цвету или слову «универсальный»."],[4,"Нейтральный силикон или MS-полимер",["sl_neutral","Нейтральный силикон","Тип отверждения указан на упаковке.","Эластичные швы на совместимых поверхностях.","Большинство силиконов не окрашиваются."],["sl_ms","MS-полимер","На упаковке указана гибридная/MS-основа.","Герметизация и склеивание по назначению конкретного состава.","Не любой MS-полимер пригоден для погружения в воду или нагруженного узла."],"Сверяй адгезию, подвижность шва, необходимость окраски и условия эксплуатации.","Считать все нейтральные силиконы и MS-полимеры взаимозаменяемыми."],[4,"Химический анкер без гильзы или с гильзой",["chem_cart","Инъекционный состав","Картридж со смесительной насадкой.","В сплошном основании применяется по схеме производителя.","Нужны очистка отверстия, подходящая шпилька, время отверждения."],["chem_sleeve","Сетчатая гильза","Перфорированный цилиндр для удержания состава.","Пустотелая кладка в составе совместимой анкерной системы.","Гильза сама по себе не крепёж; нужны совместимые смола и шпилька."],"Сетчатую гильзу подбирают по инструкции системы для конкретного пустотелого основания.","Заполнять пустотелый кирпич смолой без предусмотренной гильзы или нагружать состав до отверждения."],[5,"ГКЛ: по дереву или по металлу",["scr_gkl_w","ГКЛ по дереву","Крупный шаг резьбы.","Крепление ГКЛ к деревянному каркасу.","Не для силовых деревянных соединений."],["scr_gkl_m","ГКЛ по металлу","Частая резьба.","ГКЛ к тонкостенному металлическому профилю в пределах допуска.","Для более толстого профиля может понадобиться другой тип наконечника."],"Каркас из дерева — крупная резьба; из металла — частая, с проверкой допустимой толщины профиля.","Выбирать саморез только по длине и чёрному цвету."],[5,"Обычный или конструкционный саморез по дереву",["scr_wood","Обычный саморез по дереву","Крупная резьба; форма зависит от серии.","Обычные ненесущие соединения по назначению.","Не следует считать расчётным крепежом без документации."],["scr_constr","Конструкционный","Часто имеет фрезу, специальную геометрию резьбы и наконечника.","Расчётные деревянные соединения, если изделие имеет нужные характеристики.","Нужны требуемая глубина, расстояния до краёв и соблюдение схемы."],"Для ответственных узлов выбирай по документации и проекту, а не по внешнему виду.","Считать любую фрезу гарантией прочности и отсутствия необходимости засверливания."],[5,"Прессшайба: острый конец или сверло",["scr_klop","Прессшайба с острым концом","Заострённый наконечник.","Тонкий металл или подготовленное отверстие по характеристикам самореза.","Не рассчитан на проход произвольной толщины стали."],["scr_drill","Прессшайба со сверлом","На конце миниатюрное сверло.","Самосверлящее крепление в допустимом диапазоне толщин металла.","Сверло должно пройти металл до зацепления резьбы; диапазон указан изготовителем."],"Уточни суммарную толщину просверливаемого металла и назначение крепления.","Считать, что любой саморез со сверлом просверлит любую сталь."]];
+
+  var COMPARE_TITLES = ['Метрика','Перфорация','Дюбельная техника','Анкеры','Строительная химия','Саморезы'];
+  function compareLinks(k) {
+    var ids=COMPARE_GUIDE.map(function(d,i){return d[2][0]===k||d[3][0]===k?i:-1;}).filter(function(i){return i>=0;});
+    return ids.length?'<section class="stack"><h2 class="h2">Сравнить с похожими</h2>'+ids.map(function(i){return '<button class="apick" data-go="#/compare/p/'+i+'"><span style="flex:1;min-width:0"><b>'+esc(COMPARE_GUIDE[i][1])+'</b><small>Фото, отличия и применение</small></span></button>';}).join('')+'</section>':'';
+  }
+  function compareEntry(){return '<button class="apick" data-go="#/compare"><span style="flex:1;min-width:0"><b>Сравнить крепёж</b><small>18 пар · отличия, фото и выбор под задачу</small></span></button>';}
+  function comparePage(mode,id) {
+    var i=Number(id), d=COMPARE_GUIDE[i];
+    if(mode==='p' && id!==undefined && d){
+      var h='<div class="stack"><div class="eyebrow">'+esc(COMPARE_TITLES[d[0]])+'</div><h1 class="h-display">'+esc(d[1])+'</h1><div class="compare-two">'+[d[2],d[3]].map(function(g){return '<div class="panel compare-item">'+photoOrNo(g[0],'compare-photo')+'<b>'+esc(g[1])+'</b>'+(ENC[g[0]]?'<button class="btn btn-sm" data-go="#/p/'+g[0]+'">Подробнее →</button>':'')+'</div>';}).join('')+'</div>'+
+      ['Как отличить','Когда предлагать','Ограничения'].map(function(t,j){return '<section class="stack compare-row"><h2 class="h2">'+t+'</h2><div class="compare-two">'+[d[2],d[3]].map(function(g){return '<div class="panel compare-item"><span class="eyebrow">'+esc(g[1])+'</span><span>'+esc(g[j+2])+'</span></div>';}).join('')+'</div></section>';}).join('')+
+      '<section class="panel"><h2 class="h2">Что предложить покупателю</h2><p>'+esc(d[4])+'</p></section><div class="callout warn"><b>Типичная ошибка</b><p>'+esc(d[5])+'</p></div><button class="btn btn-block" data-go="#/compare/c/'+d[0]+'">Другие сравнения по теме</button></div>';
+      return render(h,{title:'Сравнение',back:'#/compare/c/'+d[0],tab:'enc'});
+    }
+    var cat=mode==='c' && id!==undefined && i>=0 && i<6?i:null;
+    var h='<div class="stack"><div class="eyebrow">Ассортимент · быстрый выбор</div><h1 class="h-display">'+(cat===null?'Сравнить крепёж':esc(COMPARE_TITLES[cat]))+'</h1><p class="muted">'+(cat===null?'Выберите тему или найдите пару по названию.':'Выберите два похожих товара для сравнения.')+'</p>';
+    if(cat===null){h+='<div class="sgrid2">'+COMPARE_TITLES.map(function(t,c){return stile('#/compare/c/'+c,t,photoOf(COMPARE_GUIDE[c*3][2][0]),c*60,0,'',c,null,{sub:'3 сравнения',nosplit:true});}).join('')+'</div><input id="compareSearch" type="search" class="compare-search" placeholder="Поиск: DIN 933, Molly, акрил" aria-label="Поиск сравнения"><h2 class="h2">Все пары</h2>';}
+    h+='<div class="stack" id="compareList"></div></div>';
+    render(h,{title:'Сравнение товаров',back:cat===null?'#/enc':'#/compare',tab:'enc',wide:true});
+    function draw(q){q=q.toLowerCase().replace(/ё/g,'е').trim();var cards=COMPARE_GUIDE.map(function(d,i){if(cat!==null&&d[0]!==cat)return '';var words=(d[1]+' '+d[2].join(' ')+' '+d[3].join(' ')).toLowerCase().replace(/ё/g,'е');if(q&&q.split(/\s+/).some(function(w){return words.indexOf(w)<0;}))return '';return '<button class="apick compare-link" data-go="#/compare/p/'+i+'"><div class="compare-thumbs">'+[d[2],d[3]].map(function(g){return photoOrNo(g[0],'compare-thumb');}).join('')+'</div><span style="flex:1;min-width:0"><b>'+esc(d[1])+'</b><small>'+esc(d[2][1])+' · '+esc(d[3][1])+'</small></span></button>';}).join('');document.getElementById('compareList').innerHTML=cards||'<p class="muted">Ничего не найдено. Попробуйте другое название.</p>';packImgs(document.getElementById('compareList'));}
+    draw('');var field=document.getElementById('compareSearch');if(field)field.addEventListener('input',function(){draw(field.value);});
+  }
+
+  function viewEnc() {
+    var all = [];
+    CATALOG.forEach(function (s) {
+      all = all.concat(s.subs);
+    });
+    var html =
+      '<h1 class="h-display">Ассортимент</h1>' +
+      searchBox("Название, DIN или как говорит покупатель") +
+      '<div class="ahint"><span>Например:</span><button type="button" data-hq="клоп">клоп</button><button type="button" data-hq="глухарь">глухарь</button><button type="button" data-hq="DIN 933" class="mono">DIN 933</button></div>' +
+      '<button class="apick acc" data-go="#/pick"><span style="flex:1;min-width:0"><b>Не знаете, что нужно?</b><small>Опишите задачу — «бойлер на кирпич», «полка на газобетон» — подскажем товар</small></span><span class="go"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h13M13 6l6 6-6 6"/></svg></span></button>' +
+      '<button class="artbtn" data-go="#/art"><span class="artbtn-i" aria-hidden="true">А–Я</span><span><b>Энциклопедия от А до Я</b><small>как делают, из чего, как устроено, выбор, монтаж, уход</small></span></button>' +
+      compareEntry() +
+      '<div id="catBody" class="stack-lg"><h2 class="h2">Разделы</h2>' +
+      sectionGrid(false, true) +
+      "</div>";
+    render(html, { tab: "enc", wide: true });
+    bindSearch(all);
+    Array.prototype.forEach.call(app.querySelectorAll("[data-hq]"), function (b) {
+      b.addEventListener("click", function () {
+        var i = document.getElementById("encSearch");
+        i.value = b.getAttribute("data-hq");
+        i.dispatchEvent(new Event("input"));
+      });
+    });
+    playSplit(1);
+  }
+  function viewSection(id) {
+    var sec = SEC[id];
+    if (!sec) return go("#/enc");
+    var html =
+      crumbs([["Ассортимент", "#/enc"], [sec.t]]) +
+      '<h1 class="h-display">' +
+      esc(sec.t) +
+      "</h1>" +
+      levelBar(2) +
+      searchBox("Поиск в разделе «" + sec.t + "»") +
+      '<div id="catBody"><div class="sgrid2" data-fit>' +
+      sec.subs
+        .map(function (s, i) {
+          var solo = s.cards.length === 1,
+            n = solo ? s.cards[0].types.length : s.cards.length || s.types.length;
+          return stile(
+            "#/c/" + sec.id + "/" + s.id,
+            s.t,
+            s.img,
+            s.hue,
+            solo && n < 2 ? 0 : n,
+            solo ? plural(n, "тип", "типа", "типов") : plural(n, "товар", "товара", "товаров"),
+            i
+          );
+        })
+        .join("") +
+      "</div></div>";
+    render(html, { title: sec.t, back: "#/enc", tab: "enc", wide: true });
+    bindSearch(sec.subs);
+    playSplit(2);
+  }
+  function viewSub(secId, subId, all) {
+    var sub = SUB[secId + "/" + subId],
+      WZ = WIZ_BY_SUB[secId + "/" + subId];
+    if (!sub) return go("#/c/" + secId);
+    if (!sub.cards.length && sub.types.length) return viewChemSub(sub);
+    if (sub.cards.length === 1) {
+      try {
+        history.replaceState(null, "", "#/g/" + sub.cards[0].id);
+      } catch (e) {}
+      return mdGoods(sub.cards[0].id);
+    }
+    var html =
+      crumbs([["Ассортимент", "#/enc"], [sub.sec.t, "#/c/" + secId], [sub.t]]) +
+      '<h1 class="h-display">' +
+      esc(sub.t) +
+      "</h1>" +
+      levelBar(3) +
+      (WZ ? '<button class="pickbtn" data-go="#/w/' + WZ.key + '/">🧭 Подобрать товар вопросами</button>' : "") +
+      searchBox("Поиск в «" + sub.t + "»") +
+      '<div id="catBody"><div class="' +
+      (sub.cards.length ? 'sgrid2" data-fit="' : "pgrid") +
+      '">' +
+      (sub.cards.length
+        ? sub.cards
+            .map(function (c, i) {
+              return stile(
+                "#/g/" + c.id,
+                c.t,
+                c.ph,
+                c.hue,
+                c.types.length > 1 ? c.types.length : 0,
+                plural(c.types.length, "тип", "типа", "типов"),
+                i
+              );
+            })
+            .join("") + "</div></div>"
+        : "</div>" +
+          '<h2 class="h2">Выберите вариант под задачу</h2><div class="tgrid" role="list">' +
+          sub.types
+            .map(function (p) {
+              return encTile(p, false);
+            })
+            .join("") +
+          "</div></div>");
+    render(html, { title: sub.t, back: "#/c/" + secId, tab: "enc", wide: true });
+    bindSearch([sub]);
+    playSplit(3);
+  }
+  // ---- карточка товара (расходники) ----
+  function sizeRange(t) {
+    var s = t.v
+      .map(function (v) {
+        return v[2];
+      })
+      .filter(Boolean);
+    var u = [];
+    s.forEach(function (x) {
+      if (u.indexOf(x) < 0) u.push(x);
+    });
+    if (!u.length) return "";
+    if (u.length === 1) return u[0];
+    return u.length > 4 && /\d/.test(u[0]) && / мм$/.test(u[0])
+      ? "от " + u[0].replace(" мм", "") + " до " + u[u.length - 1] + " · " + u.length + " размеров"
+      : u.slice(0, 6).join(", ") + (u.length > 6 ? " и ещё " + (u.length - 6) : "");
+  }
+  function encTile(p, on) {
+    var n = linesOf(p.k).length;
+    var img = PHOTOS[p.k]
+      ? imgBox(PHOTOS[p.k].src, "ttile-img")
+      : PIC[p.k] && PIC[p.k].svg
+        ? '<div class="ttile-img ttile-svg">' + PIC[p.k].svg + "</div>"
+        : imgBox("", "ttile-img");
+    return (
+      '<button class="ttile' +
+      (on ? " on" : "") +
+      '" role="listitem" data-go="#/p/' +
+      p.k +
+      '"' +
+      (on ? ' aria-current="true"' : "") +
+      ">" +
+      img +
+      '<span class="ttile-body"><b>' +
+      esc(p.t) +
+      '</b><span class="ttile-d">' +
+      esc(p.n) +
+      "</span>" +
+      (n ? '<span class="ttile-s">' + n + " " + plural(n, "линейка", "линейки", "линеек") + " в магазине</span>" : "") +
+      "</span>" +
+      '<span class="ttile-pick" aria-hidden="true">' +
+      (on ? "✓ Выбран" : "Выбрать") +
+      "</span></button>"
+    );
+  }
+  // плюсы и минусы варианта прямо на плитке: TPM → энциклопедия вида → бренд
+  function typePM(c, x) {
+    var T = (window.TPM || {})[c.t + "|" + x.t];
+    if (T) return T;
+    var E = ENCY[c.t + "|" + x.t];
+    if (E && (E.plus || E.minus)) return [E.plus || [], E.minus || []];
+    var B = (window.BRAND_PM || {})[x.t];
+    if (B) return [B.plus || [], B.minus || []];
+    var G = (window.TPM_GEN || []).filter(function (r) {
+      return r[0].test(x.t);
+    })[0];
+    return G ? [G[1], G[2]] : null;
+  }
+  function tilePM(c, x) {
+    var pm = typePM(c, x);
+    if (!pm) return "";
+    return (
+      '<span class="vt-pm">' +
+      pm[0]
+        .slice(0, 2)
+        .map(function (y) {
+          return '<i class="vp">+ ' + esc(y) + "</i>";
+        })
+        .join("") +
+      pm[1]
+        .slice(0, 2)
+        .map(function (y) {
+          return '<i class="vm">− ' + esc(y) + "</i>";
+        })
+        .join("") +
+      "</span>"
+    );
+  }
+  function tdesc(t, info) {
+    var d = ((info && info.t) || {})[t.t] || "";
+    if (!d)
+      (window.TDESC || []).some(function (r) {
+        if (r[0].test(t.t)) {
+          d = r[1];
+          return true;
+        }
+      });
+    return d;
+  }
+  function typeTile(t, info, on) {
+    var d = tdesc(t, info);
+    return (
+      '<button class="ttile' +
+      (on ? " on" : "") +
+      '" role="listitem" data-go="#/gt/' +
+      t.id +
+      '"' +
+      (on ? ' aria-current="true"' : "") +
+      ">" +
+      imgBox(t.ph, "ttile-img") +
+      '<span class="ttile-body"><b>' +
+      esc(t.t) +
+      "</b>" +
+      (d ? '<span class="ttile-d">' + esc(firstSentence(d)) + "</span>" : "") +
+      '<span class="ttile-s">' +
+      esc(sizeRange(t) || t.v.length + " " + plural(t.v.length, "позиция", "позиции", "позиций")) +
+      "</span></span>" +
+      '<span class="ttile-pick" aria-hidden="true">' +
+      (on ? "✓ Выбран" : "Выбрать") +
+      "</span></button>"
+    );
+  }
+  var BRANDS = window.BRANDS || {};
+  function diffSummary(rows) {
+    // «чем отличаются» для позиций одного размера
+    var bySize = {};
+    rows.forEach(function (v) {
+      (bySize[v[3]] = bySize[v[3]] || []).push(v);
+    });
+    var why = [],
+      brands = [],
+      notes = [];
+    Object.keys(bySize).forEach(function (k) {
+      var g = bySize[k];
+      if (g.length < 2) return;
+      g.forEach(function (v) {
+        if (v[1] && brands.indexOf(v[1]) < 0) brands.push(v[1]);
+        (v[5] || []).forEach(function (d) {
+          var n = d.split(":")[0];
+          if (why.indexOf(n) < 0) why.push(n);
+        });
+      });
+    });
+    var all = [];
+    rows.forEach(function (v) {
+      if (v[1] && all.indexOf(v[1]) < 0) all.push(v[1]);
+    });
+    all.forEach(function (b) {
+      if (BRANDS[b]) notes.push("<li><b>" + esc(b) + "</b> — " + esc(BRANDS[b][1]) + "</li>");
+    });
+    if (brands.length < 2 && !why.length && !notes.length) return "";
+    var parts = [];
+    if (brands.length > 1) parts.push("производителем");
+    why.forEach(function (w) {
+      parts.push(w);
+    });
+    return (
+      '<div class="callout pick"><b>В ЧЁМ РАЗНИЦА</b>' +
+      (parts.length ? "<span>Позиции одного размера отличаются: " + esc(parts.join(", ")) + ".</span>" : "") +
+      (notes.length ? '<ul class="clist">' + notes.join("") + "</ul>" : "") +
+      "</div>"
+    );
+  }
+  var gtSel = {};
+
+/* Карточка товара: выбор вида, описание, характеристики, сравнения, энциклопедия.
+   Части src/app/*.js склеиваются по порядку имён в одну функцию (см. tools/build.py). */
+  // ---------- экран выбора: слева столбец типов, справа коротко «для чего», остальное — под вопросами ----------
+  function splitTitle(t) {
+    var i = t.indexOf(" — ");
+    return i > 0 ? [t.slice(0, i), t.slice(i + 3)] : [t, ""];
+  }
+  // метрическая резьба: какой шаг бывает на диаметр (ГОСТ 8724 / ISO 261) и сверло под резьбу
+  var THREAD = [
+    ["2", "0,4", "0,25", "—", "1,6"],
+    ["2,5", "0,45", "0,35", "—", "2,05"],
+    ["3", "0,5", "0,35", "—", "2,5"],
+    ["4", "0,7", "0,5", "—", "3,3"],
+    ["5", "0,8", "0,5", "—", "4,2"],
+    ["6", "1,0", "0,75", "0,5", "5,0"],
+    ["8", "1,25", "1,0", "0,75", "6,8"],
+    ["10", "1,5", "1,25", "1,0 / 0,75", "8,5"],
+    ["12", "1,75", "1,5", "1,25 / 1,0", "10,2"],
+    ["14", "2,0", "1,5", "1,25 / 1,0", "12,0"],
+    ["16", "2,0", "1,5", "1,0", "14,0"],
+    ["18", "2,5", "2,0 / 1,5", "1,0", "15,5"],
+    ["20", "2,5", "2,0 / 1,5", "1,0", "17,5"],
+    ["22", "2,5", "2,0 / 1,5", "1,0", "19,5"],
+    ["24", "3,0", "2,0", "1,5 / 1,0", "21,0"],
+    ["27", "3,0", "2,0", "1,5", "24,0"],
+    ["30", "3,5", "2,0", "1,5", "26,5"],
+    ["36", "4,0", "3,0", "2,0 / 1,5", "32,0"]
+  ];
+  function isThreadCard(c) {
+    return (
+      /Метчик|Плашк|Сверло-метчик|метчиков|Шпилька|Рым|Втулка резьбовая|Кольцо, полукольцо/.test(c.t) ||
+      ["bolty", "gayki", "vinty"].indexOf(c.sub.id) >= 0
+    );
+  }
+  function threadTable(sel) {
+    var m = String(sel || "").match(/М\s*(\d+(?:[.,]\d+)?)/),
+      d = m ? m[1].replace(".", ",") : "";
+    return (
+      '<p class="small">Шаг резьбы — расстояние между витками, мм. В маркировке его пишут после «×»: <b>М10×1,25</b>. Если шаг не указан (<b>М10</b>) — резьба стандартная. Под каждым шагом — сверло под эту резьбу: <b>⌀8,5</b> = сверло 8,5 мм.</p>' +
+      '<div class="table-wrap"><table class="thread"><thead><tr><th>Резьба</th><th>Станд.</th><th>Мелкая</th><th>Ещё мельче</th></tr></thead><tbody>' +
+      THREAD.map(function (r) {
+        var D = parseFloat(r[0].replace(",", "."));
+        function cell(v, std) {
+          if (v === "—") return "—";
+          return v
+            .split(" / ")
+            .map(function (x) {
+              var P = parseFloat(x.replace(",", ".")),
+                dr = std ? r[4] : String(Math.round((D - P) * 10) / 10).replace(".", ",");
+              if (!std && dr.indexOf(",") < 0) dr += ",0";
+              return x + "<small>⌀" + dr + "</small>";
+            })
+            .join("");
+        }
+        return (
+          "<tr" +
+          (r[0] === d ? ' class="on"' : "") +
+          "><td><b>М" +
+          r[0] +
+          "</b></td><td>" +
+          cell(r[1], true) +
+          "</td><td>" +
+          cell(r[2]) +
+          "</td><td>" +
+          cell(r[3]) +
+          "</td></tr>"
+        );
+      }).join("") +
+      "</tbody></table></div>" +
+      '<ul class="clist"><li><b>Стандартная (крупная)</b> — почти весь крепёж: болты, гайки, шпильки, винты.</li>' +
+      "<li><b>Мелкая</b> — авто и техника, тонкостенные детали, где важна вибростойкость и точная регулировка: держит крепче, меньше откручивается.</li>" +
+      "<li><b>Ещё мельче (особо мелкая)</b> — тонкие стенки, трубы, регулировочные и измерительные винты, оптика.</li>" +
+      "<li>Болт и гайка, метчик и плашка должны быть <b>одного шага</b>: М10×1,5 с М10×1,25 не скрутятся.</li>" +
+      "<li>Сверло под резьбу ≈ диаметр минус шаг: М10×1,25 → 10 − 1,25 = 8,75 ≈ <b>8,8 мм</b>.</li></ul>"
+    );
+  }
+  function qBlock(title, body, open, key) {
+    if (!body) return "";
+    return (
+      '<section class="qsec"' +
+      (key ? ' data-q="' + key + '"' : "") +
+      "><h3>" +
+      esc(title) +
+      '</h3><div class="q-body">' +
+      body +
+      "</div></section>"
+    );
+  }
+  function salesRows(key, fallback) {
+    var rows = (SALES[key] || [])
+      .map(function (id) {
+        return SL[id];
+      })
+      .filter(function (r) {
+        return r && linkImg(r[3]);
+      });
+    if (!rows.length) return fallback && fallback.length ? "<p>" + fallback.map(esc).join(" · ") + "</p>" : "";
+    return rows
+      .map(function (r) {
+        var href = salesLink(r[3]),
+          img = linkImg(r[3]);
+        return (
+          '<div class="sale sale-open"' +
+          (href ? ' data-go="' + href + '"' : "") +
+          ">" +
+          (img ? '<div class="sale-img"><img src="' + esc(img) + '" alt="" loading="lazy"></div>' : noPhoto("sale-img")) +
+          '<div class="sale-txt"><span class="sale-t">' +
+          esc(r[0]) +
+          '</span><span class="sale-a">' +
+          esc(r[2]) +
+          "</span></div></div>"
+        );
+      })
+      .join("");
+  }
+  function linkImg(link) {
+    if (!link) return "";
+    if (link.indexOf("p:") === 0) {
+      var k = link.slice(2);
+      return PHOTOS[k] ? PHOTOS[k].src : "";
+    }
+    if (link.indexOf("g:") === 0) {
+      var pp = link.slice(2).split("|"),
+        c = GCARD_BY_T[pp[0]];
+      if (!c) return "";
+      var tt =
+        pp[1] &&
+        c.types.filter(function (t) {
+          return t.t === pp[1];
+        })[0];
+      return (tt && tt.ph) || c.ph || "";
+    }
+    return "";
+  }
+  function mdItem(id, img, title, on) {
+    var tt = splitTitle(title);
+    return (
+      '<button lang="ru" class="md-item' +
+      (on ? " on" : "") +
+      '" type="button" data-md="' +
+      id +
+      '"' +
+      (on ? ' aria-current="true"' : "") +
+      ">" +
+      img +
+      "<b>" +
+      esc(tt[0]) +
+      "</b>" +
+      (tt[1] ? "<span>" + esc(tt[1]) + "</span>" : "") +
+      "</button>"
+    );
+  }
+  function mdRender(head, left, right, opts) {
+    render(
+      head +
+        '<div class="md"><nav class="md-left" aria-label="Варианты">' +
+        left +
+        '</nav><div class="md-right" id="mdRight" aria-live="polite">' +
+        right +
+        "</div></div>",
+      opts
+    );
+    var on = document.querySelector(".md-item.on");
+    if (on) on.parentNode.scrollTop = on.offsetTop - on.parentNode.offsetTop - 8;
+  }
+  function vrowHtml(v) {
+    var d = "";
+    var x = String(v[4] || "")
+      .split(/,\s*/)
+      .filter(function (p) {
+        var q = p
+          .replace(/^уп\.\s*/, "")
+          .replace(/^с ограничителем для /, "для ")
+          .trim();
+        return q && d.indexOf(q) < 0;
+      })
+      .join(", ");
+    return (
+      '<div class="vrow">' +
+      (v[3] ? '<b class="v2">' + esc(v[3]) + "</b>" : "") +
+      (v[1] ? '<span class="vbrand"><b>' + esc(v[1]) + "</b></span>" : "") +
+      (x ? '<span class="muted small">' + esc(x) + "</span>" : "") +
+      '<span class="vname muted small">' +
+      esc(v[0]) +
+      "</span>" +
+      (window.packCount && packCount(v[0]) ? '<span class="vcount">≈ ' + packCount(v[0]) + " шт в упаковке</span>" : "") +
+      "</div>"
+    );
+  }
+  // --- расходники: карточка (например «Сверло по металлу») → тип → размер ---
+  var gtSel = {},
+    qOpen = {},
+    gtPack = {};
+  // ---- сравнения «что лучше» ----
+  // сравнение: каждый вариант — своя карточка, листаются свайпом
+  function cmpHtml(C) {
+    var cols = [C.a, C.b].concat(C.c ? [C.c] : []);
+    var cards = cols
+      .map(function (name, ci) {
+        return (
+          '<div class="cmpcard"><div class="cmphead"><b>' +
+          esc(name) +
+          '</b><span class="mono small muted">' +
+          (ci + 1) +
+          " из " +
+          cols.length +
+          "</span></div>" +
+          C.rows
+            .map(function (r) {
+              return '<div class="cmprow"><span>' + esc(r[0]) + "</span><b>" + esc(r[ci + 1] || "—") + "</b></div>";
+            })
+            .join("") +
+          "</div>"
+        );
+      })
+      .join("");
+    return (
+      '<section class="ios-sec cmp"><h4>' +
+      esc(C.t) +
+      "</h4>" +
+      '<div class="cmpsw" role="group" aria-label="Сравнение: листайте вправо">' +
+      cards +
+      "</div>" +
+      '<div class="cmpdots" aria-hidden="true">' +
+      cols
+        .map(function (x, i) {
+          return "<i" + (i ? "" : ' class="on"') + "></i>";
+        })
+        .join("") +
+      '<span class="small muted">свайп →</span></div>' +
+      '<div class="ios-card"><div class="cmp-pick">' +
+      C.pick
+        .map(function (x) {
+          return '<div class="row"><i class="ri ri-ok">✓</i><span>' + esc(x) + "</span></div>";
+        })
+        .join("") +
+      "</div></div></section>"
+    );
+  }
+  document.addEventListener(
+    "scroll",
+    function (e) {
+      var el = e.target;
+      if (!el.classList || !el.classList.contains("cmpsw")) return;
+      var w = el.firstElementChild ? el.firstElementChild.offsetWidth + 12 : el.clientWidth,
+        n = Math.round(el.scrollLeft / w);
+      var d = el.nextElementSibling;
+      if (!d) return;
+      Array.prototype.forEach.call(d.querySelectorAll("i"), function (x, i) {
+        x.classList.toggle("on", i === n);
+      });
+    },
+    true
+  );
+  function cmpFor(link) {
+    return (window.COMPARE || []).filter(function (C) {
+      return C.links.indexOf(link) >= 0;
+    });
+  }
+  // ---- обработка крепежа: оцинковка, оксид, нержавейка… ----
+  var COAT_SECS = ["krepezh", "takelazh", "mebelnaya-furnitura", "garazhnaya-furnitura", "okonnaya-furnitura"];
+  function coatOf(c, t) {
+    if (!window.COATINGS || COAT_SECS.indexOf(c.sub.sec.id) < 0) return "";
+    var mat = (t.ch || [])
+      .filter(function (r) {
+        return /^(Материал|Покрытие)/.test(r[0]);
+      })
+      .map(function (r) {
+        return r[1];
+      })
+      .join(" ");
+    var S = (t.t + " " + mat + " " + (t.v[0] ? t.v[0][0] : "")).toLowerCase().replace(/ё/g, "е");
+    if (/а4|a4/.test(S)) return "a4";
+    if (/нерж/.test(S)) return "a2";
+    if (/горяч/.test(S)) return "hotdip";
+    if (/желт/.test(S)) return "yellow";
+    if (/ral|порошков|окраш/.test(S)) return "painted";
+    if (/оцинк|цинк|\bzn\b/.test(S)) return "zinc";
+    if (/оксид/.test(S)) return "oxide";
+    if (/черн/.test(S) && /саморез|гкл|крупная|частая/.test(S)) return "phosphate";
+    if (/фосф/.test(S)) return "phosphate";
+    if (/латун/.test(S)) return "brass";
+    if (/омедн/.test(S)) return "copper";
+    if (/полиамид|нейлон/.test(S)) return "polyamide";
+    if (/без покрытия|черные строительные/.test(S)) return "none";
+    return "";
+  }
+  function viewCoat(k) {
+    var C = (window.COATINGS || {})[k];
+    if (!C) return go("#/enc");
+    function li(a, kind) {
+      return a
+        .filter(function (x) {
+          return x && x !== "—";
+        })
+        .map(function (x) {
+          return (
+            '<div class="row"><i class="ri ' +
+            kind +
+            '">' +
+            (kind === "ri-ok" ? "+" : kind === "ri-err" ? "−" : "✦") +
+            "</i><span>" +
+            esc(x) +
+            "</span></div>"
+          );
+        })
+        .join("");
+    }
+    function sec(t, body) {
+      return body ? '<section class="ios-sec"><h4>' + t + '</h4><div class="ios-card">' + body + "</div></section>" : "";
+    }
+    function p(x) {
+      return x && x !== "—" ? '<div class="row"><span>' + esc(x) + "</span></div>" : "";
+    }
+    var html =
+      '<div class="ios fc"><div class="eyebrow">Обработка крепежа</div><h1 class="ios-title">' +
+      esc(C.t) +
+      "</h1>" +
+      '<p class="ios-top"><i class="ri ri-ok">✓</i>' +
+      esc(C.short) +
+      "</p>" +
+      sec("Как делают", p(C.make)) +
+      sec("Для чего", p(C.why)) +
+      sec("Плюсы и минусы", li(C.plus, "ri-ok") + li(C.minus, "ri-err")) +
+      sec("Где применяют", p(C.where)) +
+      sec("Где не подходит", p(C.no)) +
+      sec("Как отличить на глаз", p(C.look)) +
+      sec("Советы продавцу", li(C.tips || [], "ri-hack")) +
+      sec(
+        "Другие виды обработки",
+        Object.keys(window.COATINGS)
+          .filter(function (x) {
+            return x !== k;
+          })
+          .map(function (x) {
+            return (
+              '<button class="row coatrow" data-go="#/coat/' +
+              x +
+              '"><span><b>' +
+              esc(COATINGS[x].t) +
+              "</b>" +
+              esc(COATINGS[x].short) +
+              '</span><i class="chev">›</i></button>'
+            );
+          })
+          .join("")
+      ) +
+      "</div>";
+    render(html, { title: "Обработка", back: "#/enc", tab: "enc" });
+    var bb = app.querySelector(".back-btn");
+    if (bb && history.length > 1) {
+      bb.removeAttribute("data-go");
+      bb.addEventListener("click", function () {
+        history.back();
+      });
+    }
+  }
+  // ---- калькуляторы расхода ----
+  function calcFor(cardT, key) {
+    return (window.CALCS || []).filter(function (C) {
+      return (key && C.keys && C.keys.indexOf(key) >= 0) || (cardT && C.cards && C.cards.test(cardT));
+    })[0];
+  }
+  function calcHtml(C) {
+    if (!C) return "";
+    var id = (window.CALCS || []).indexOf(C);
+    return (
+      '<section class="ios-sec" id="fc-calc"><h4>Калькулятор · ' +
+      esc(C.title) +
+      '</h4><div class="ios-card calc" data-calc="' +
+      id +
+      '">' +
+      C.inputs
+        .map(function (f) {
+          var ctl = Array.isArray(f[2])
+            ? '<select data-f="' +
+              f[0] +
+              '">' +
+              f[2]
+                .map(function (o) {
+                  return '<option value="' + o[0] + '">' + esc(o[1]) + "</option>";
+                })
+                .join("") +
+              "</select>"
+            : '<input type="number" inputmode="decimal" data-f="' +
+              f[0] +
+              '" value="' +
+              f[2] +
+              '" step="' +
+              f[3] +
+              '" min="0"><i>' +
+              esc(f[4] || "") +
+              "</i>";
+          return '<label class="row cin"><span>' + esc(f[1]) + '</span><span class="cctl">' + ctl + "</span></label>";
+        })
+        .join("") +
+      '<div class="cout"></div></div>' +
+      (C.note ? '<p class="ios-foot">' + esc(C.note) + "</p>" : "") +
+      "</section>"
+    );
+  }
+  function runCalc(box) {
+    var C = (window.CALCS || [])[+box.getAttribute("data-calc")];
+    if (!C) return;
+    var v = {};
+    Array.prototype.forEach.call(box.querySelectorAll("[data-f]"), function (el) {
+      v[el.getAttribute("data-f")] = parseFloat(String(el.value).replace(",", ".")) || 0;
+    });
+    var res = [];
+    try {
+      res = C.run(v) || [];
+    } catch (e) {
+      res = [];
+    }
+    box.querySelector(".cout").innerHTML = res
+      .map(function (r) {
+        return '<div class="row kv cres"><span>' + esc(r[0]) + "</span><b>" + esc(String(r[1])) + "</b></div>";
+      })
+      .join("");
+  }
+  document.addEventListener("input", function (e) {
+    var b = e.target.closest && e.target.closest(".calc");
+    if (b) runCalc(b);
+  });
+  document.addEventListener("change", function (e) {
+    var b = e.target.closest && e.target.closest(".calc");
+    if (b) runCalc(b);
+  });
+  function initCalcs(root) {
+    Array.prototype.forEach.call((root || document).querySelectorAll(".calc"), runCalc);
+  }
+  // ---- сколько выдерживает: таблицы нагрузок и расчёт прочности болтов ----
+  function sizeNum(x) {
+    var m = String(x || "")
+      .replace(",", ".")
+      .match(/(\d+(?:\.\d+)?)/);
+    return m ? parseFloat(m[1]) : null;
+  }
+  function boltClass(t) {
+    var m = t.t.match(/класс\s*(\d+[.,]\d)/i);
+    if (m) return m[1].replace(",", ".");
+    if (/А4|A4/.test(t.t)) return "A4-70";
+    if (/А2|A2|Нерж/i.test(t.t)) return "A2-70";
+    var r = (t.ch || []).filter(function (x) {
+      return /^Класс прочности/.test(x[0]);
+    })[0];
+    if (r && /^\d+[.,]\d$/.test(r[1])) return r[1].replace(",", ".");
+    return "";
+  }
+  function loadTable(cols, rows, hit, note, src) {
+    return (
+      '<div class="ios-card"><div class="table-wrap"><table class="loadt"><thead><tr>' +
+      cols
+        .map(function (c) {
+          return "<th>" + esc(c) + "</th>";
+        })
+        .join("") +
+      "</tr></thead><tbody>" +
+      rows
+        .map(function (r) {
+          var on = hit != null && sizeNum(r[0]) === hit;
+          return (
+            "<tr" +
+            (on ? ' class="on"' : "") +
+            ">" +
+            r
+              .map(function (v, i) {
+                return (
+                  "<td>" +
+                  (i === 0
+                    ? esc(typeof v === "number" ? String(v).replace(".", ",") + " мм" : v)
+                    : esc(typeof v === "number" ? v.toLocaleString("ru-RU") + " кг" : v)) +
+                  "</td>"
+                );
+              })
+              .join("") +
+            "</tr>"
+          );
+        })
+        .join("") +
+      "</tbody></table></div></div>" +
+      (note ? '<p class="ios-foot">' + esc(note) + (src ? " Источник: " + esc(src) + "." : "") + "</p>" : "")
+    );
+  }
+  function loadHtml(c, t, sel) {
+    var hit = sizeNum(sel),
+      out = "";
+    (window.LOADS || []).forEach(function (L) {
+      if (out || !L.cards.test(c.t) || (L.types && !L.types.test(t.t))) return;
+      out =
+        '<section class="ios-sec" id="fc-load"><h4>Сколько выдерживает · ' +
+        esc(L.title) +
+        "</h4>" +
+        loadTable(L.cols, L.rows, hit, L.note, L.src) +
+        "</section>";
+    });
+    if (out) return out;
+    var cls = /^(Болт|Винт|Шпилька)/.test(c.t) && !/UNC|дюйм/i.test(c.t) ? boltClass(t) : "",
+      K = (window.BOLT_CLASS || {})[cls],
+      AS = window.BOLT_AS || {};
+    if (!K) return "";
+    var ds = [];
+    t.v.forEach(function (v) {
+      var d = sizeNum(v[2]);
+      if (d && AS[d] && ds.indexOf(d) < 0) ds.push(d);
+    });
+    ds.sort(function (a, b) {
+      return a - b;
+    });
+    if (!ds.length) return "";
+    var rows = ds.map(function (d) {
+      var rm = cls === "8.8" && d > 16 ? 830 : K[0],
+        sp = cls === "8.8" && d > 16 ? 600 : K[1];
+      return ["М" + d, Math.round((AS[d] * rm) / 9.81 / 10) * 10, Math.round((AS[d] * sp) / 9.81 / 10) * 10];
+    });
+    return (
+      '<section class="ios-sec" id="fc-load"><h4>Сколько выдерживает · класс ' +
+      esc(cls) +
+      "</h4>" +
+      loadTable(
+        ["Резьба", "Разрыв", "Без деформации"],
+        rows,
+        hit,
+        "Растяжение вдоль болта. «Без деформации» — пробная нагрузка по стандарту: после неё болт не вытягивается. Рабочую нагрузку берут с запасом в 2–3 раза. Гайка — того же класса или выше.",
+        cls.indexOf("A") === 0 ? "ISO 3506" : "ISO 898-1"
+      ) +
+      "</section>"
+    );
+  }
+  // шуруп под дюбель: диаметр по таблице, длина = длина дюбеля + толщина того, что прикручивают (считает сам продавец)
+  var dwThick = {};
+  function dowelFitHtml(F, t, sel, hit) {
+    var r = F.rows.filter(function (x) {
+      return x[0] === hit;
+    })[0];
+    var lens = [];
+    t.v.forEach(function (v) {
+      if (v[2] === sel) {
+        var L = sizeNum(v[3]);
+        if (L && lens.indexOf(L) < 0) lens.push(L);
+      }
+    });
+    lens.sort(function (a, b) {
+      return a - b;
+    });
+    var key = t.id + "|" + sel,
+      st = dwThick[key] || {},
+      L = st.L && lens.indexOf(st.L) >= 0 ? st.L : lens[0],
+      T = st.T;
+    var len = L && T != null && T !== "" && !isNaN(T) ? L + Math.max(0, +T) : null;
+    function n(x) {
+      return String(x).replace(".", ",");
+    }
+    return (
+      '<section class="ios-sec" id="fc-fit"><h4>Что подобрать · ' +
+      esc(F.title) +
+      "</h4>" +
+      (r
+        ? '<div class="ios-card dwfit"><div class="row kv"><span>Сверло</span><b>' +
+          esc(r[2]) +
+          '</b></div><div class="row kv"><span>Толщина шурупа</span><b>' +
+          esc(r[3]) +
+          "</b></div>" +
+          '<div class="row kv"><span>Длина шурупа</span><b>длина дюбеля + толщина детали</b></div></div>'
+        : "") +
+      '<div class="ios-card dwcalc"><p class="dwc-h">Посчитать длину шурупа</p>' +
+      (lens.length > 1
+        ? '<p class="dwc-l">Длина дюбеля</p><div class="sizes">' +
+          lens
+            .map(function (x) {
+              return (
+                '<button class="size" type="button" data-dwl="' +
+                x +
+                '" aria-pressed="' +
+                (x === L) +
+                '">' +
+                n(x) +
+                " мм</button>"
+              );
+            })
+            .join("") +
+          "</div>"
+        : L
+          ? '<p class="dwc-l">Длина дюбеля: <b>' + n(L) + " мм</b></p>"
+          : "") +
+      '<label class="dwc-l" for="dwT">Толщина того, что прикручиваете, мм</label>' +
+      '<input id="dwT" data-dwkey="' +
+      esc(key) +
+      '" class="search dwc-in" type="number" inputmode="decimal" min="0" placeholder="Измерьте деталь покупателя" value="' +
+      (T != null ? esc(String(T)) : "") +
+      '">' +
+      (len != null
+        ? '<div class="dwc-res"><b>Шуруп ' +
+          (r ? esc(r[3].replace(" мм", "")) : "") +
+          " × " +
+          n(len) +
+          " мм или чуть длиннее</b><span>" +
+          n(L) +
+          " мм дюбель + " +
+          n(Math.max(0, +T)) +
+          " мм деталь</span></div>" +
+          '<div class="dwc-bar" aria-hidden="true"><i style="flex:' +
+          Math.max(0.3, +T) +
+          '">деталь</i><i style="flex:' +
+          L +
+          '">дюбель</i></div>'
+        : '<p class="dwc-hint">Шуруп проходит деталь и весь дюбель — тогда дюбель раскрывается. Короче нельзя: не раскроется и выпадет.</p>') +
+      "</div>" +
+      '<details class="dwall"><summary>Все размеры дюбелей</summary><div class="table-wrap"><table class="loadt fitt"><thead><tr>' +
+      F.cols
+        .map(function (x) {
+          return "<th>" + esc(x) + "</th>";
+        })
+        .join("") +
+      "</tr></thead><tbody>" +
+      F.rows
+        .map(function (x) {
+          return (
+            "<tr" +
+            (x[0] === hit ? ' class="on"' : "") +
+            "><td><b>" +
+            esc(x[1]) +
+            "</b></td><td>" +
+            esc(x[2]) +
+            "</td><td>" +
+            esc(x[3]) +
+            "</td></tr>"
+          );
+        })
+        .join("") +
+      "</tbody></table></div></details>" +
+      (F.note ? '<p class="ios-foot">' + esc(F.note) + (F.src ? " Источник: " + esc(F.src) + "." : "") + "</p>" : "") +
+      "</section>"
+    );
+  }
+  // что подобрать к размеру: шуруп под дюбель, болт под анкер, ключ под болт (data/49_fit.js)
+  function fitHtml(c, t, sel) {
+    var hit = sizeNum(sel),
+      out = "";
+    (window.FIT || []).forEach(function (F) {
+      if (!F.cards.test(c.t) || (F.types && !F.types.test(t.t)) || /UNC|дюйм/i.test(c.t)) return;
+      if (F.calc === "dowel") {
+        out += dowelFitHtml(F, t, sel, hit);
+        return;
+      }
+      out +=
+        '<section class="ios-sec" id="fc-fit"><h4>Что подобрать · ' +
+        esc(F.title) +
+        '</h4><div class="ios-card"><div class="table-wrap"><table class="loadt fitt"><thead><tr>' +
+        F.cols
+          .map(function (x) {
+            return "<th>" + esc(x) + "</th>";
+          })
+          .join("") +
+        "</tr></thead><tbody>" +
+        F.rows
+          .map(function (r) {
+            var on = hit != null && r[0] !== "" && r[0] === hit;
+            return (
+              "<tr" +
+              (on ? ' class="on"' : "") +
+              ">" +
+              r
+                .slice(1)
+                .map(function (v, i) {
+                  return "<td>" + (i === 0 ? "<b>" + esc(v) + "</b>" : esc(v)) + "</td>";
+                })
+                .join("") +
+              "</tr>"
+            );
+          })
+          .join("") +
+        "</tbody></table></div></div>" +
+        (F.note ? '<p class="ios-foot">' + esc(F.note) + (F.src ? " Источник: " + esc(F.src) + "." : "") + "</p>" : "") +
+        "</section>";
+    });
+    return out;
+  }
+  var CARDX = window.CARDX || {};
+  function goodsRight(t) {
+    var c = t.card,
+      info = c.info,
+      X = CARDX[c.t] || {},
+      full = cleanDesc(X.d || info.d),
+      what = whatOf(full);
+    var d = tdesc(t, info);
+    var s1 = [];
+    t.v.forEach(function (v) {
+      if (v[2] && s1.indexOf(v[2]) < 0) s1.push(v[2]);
+    });
+    if (
+      s1.length &&
+      t.v.some(function (v) {
+        return !v[2];
+      })
+    )
+      s1.push("Другие");
+    var sel = gtSel[t.id] && s1.indexOf(gtSel[t.id]) >= 0 ? gtSel[t.id] : s1[0];
+    var rows = t.v.filter(function (v) {
+      return !s1.length || v[2] === sel || (sel === "Другие" && !v[2]);
+    });
+    var sizes =
+      s1.length > 1
+        ? '<div class="sizes" role="group" aria-label="Размер">' +
+          s1
+            .map(function (x) {
+              return (
+                '<button class="size" type="button" data-s1="' +
+                esc(x) +
+                '" aria-pressed="' +
+                (x === sel) +
+                '">' +
+                esc(x) +
+                "</button>"
+              );
+            })
+            .join("") +
+          "</div>"
+        : "";
+    var similar = c.sub.cards
+      .filter(function (x) {
+        return x !== c;
+      })
+      .slice(0, 8);
+    var XE = {};
+    ["make", "from", "kinds", "plus", "minus", "where", "life"].forEach(function (f) {
+      if (X[f]) XE[f] = X[f];
+    });
+    var E = Object.assign(XE, encyGoods(t), { hack: X.hack });
+    var pickRules = (E.pick && E.pick.length ? E.pick : info.pick) || [];
+    var pickHtml =
+      c.types.length > 1 || pickRules.length
+        ? '<section class="ios-sec ios-pick"><h4>Как подобрать</h4>' +
+          (pickRules.length
+            ? '<div class="ios-card">' +
+              pickRules
+                .map(function (x) {
+                  var i = x.indexOf(" — ");
+                  return (
+                    '<div class="row pk">' +
+                    (i > 0 && i < 50
+                      ? "<b>" + esc(x.slice(0, i)) + "</b><span>" + esc(x.slice(i + 3)) + "</span>"
+                      : "<span>" + esc(x) + "</span>") +
+                    "</div>"
+                  );
+                })
+                .join("") +
+              "</div>"
+            : "") +
+          (c.types.length > 1
+            ? '<div class="vgrid">' +
+              c.types
+                .map(function (x) {
+                  var dd = tdesc(x, info);
+                  return (
+                    '<button class="vtile' +
+                    (x === t ? " on" : "") +
+                    '" data-gt="' +
+                    x.id +
+                    '"' +
+                    (x === t ? ' aria-current="true"' : "") +
+                    ">" +
+                    (x.ph
+                      ? '<span class="vt-img"><img src="' + esc(x.ph) + '" alt="" loading="lazy"></span>'
+                      : noPhoto("vt-img")) +
+                    "<b>" +
+                    esc(x.t.split(" — ")[0]) +
+                    "</b><span>" +
+                    esc(dd ? firstSentence(dd) : x.t.split(" — ")[1] || sizeRange(x) || "") +
+                    "</span>" +
+                    tilePM(c, x) +
+                    (x === t ? '<i class="vt-on" aria-hidden="true">✓</i>' : "") +
+                    "</button>"
+                  );
+                })
+                .join("") +
+              "</div>"
+            : "") +
+          "</section>"
+        : "";
+    // фасовка на вес: выбрать пачку — сколько штук
+    var packs = rows
+      .map(function (v) {
+        var m = String(v[0]).match(/\((\d+(?:[.,]\d+)?)\s*кг\)/);
+        var n = window.packCount ? packCount(v[0]) : null;
+        return m && n ? [parseFloat(m[1].replace(",", ".")), n] : null;
+      })
+      .filter(Boolean);
+    var seenP = {};
+    packs = packs
+      .filter(function (x) {
+        if (seenP[x[0]]) return false;
+        seenP[x[0]] = 1;
+        return true;
+      })
+      .sort(function (a, b) {
+        return a[0] - b[0];
+      });
+    var pk = packs.length
+      ? packs.filter(function (x) {
+          return x[0] === gtPack[t.id + "|" + sel];
+        })[0] || packs[0]
+      : null;
+    function kgTxt(x) {
+      return String(x).replace(".", ",") + " кг";
+    }
+    var packSec = pk
+      ? '<section class="ios-sec" id="fc-pack"><h4>Фасовка' +
+        (sel ? " · " + esc(sel) : "") +
+        '</h4><div class="sizes">' +
+        packs
+          .map(function (x) {
+            return (
+              '<button class="size" type="button" data-pk="' +
+              x[0] +
+              '" aria-pressed="' +
+              (x === pk) +
+              '">' +
+              kgTxt(x[0]) +
+              "</button>"
+            );
+          })
+          .join("") +
+        "</div>" +
+        '<div class="ios-card packbig"><b>≈ ' +
+        pk[1] +
+        " шт</b><span>в пачке " +
+        kgTxt(pk[0]) +
+        "</span></div>" +
+        (packs.length > 1
+          ? '<div class="ios-card">' +
+            packs
+              .map(function (x) {
+                return '<div class="row kv"><span>' + kgTxt(x[0]) + "</span><b>≈ " + x[1] + " шт</b></div>";
+              })
+              .join("") +
+            "</div>"
+          : "") +
+        '<p class="ios-foot">Количество примерное (±10%): считаем по весу одной штуки из таблиц веса саморезов и ГОСТ 4028-63.</p></section>'
+      : "";
+    var sizeSec =
+      (sizes ? '<section class="ios-sec"><h4>Какой размер нужен</h4>' + sizes + "</section>" : "") + fitHtml(c, t, sel) + packSec;
+    var threadSec = isThreadCard(c) ? '<div class="ios-pad">' + threadTable(sel) + "</div>" : "";
+    // производители в карточке: если виды — это марки, сравниваем виды; иначе — марки внутри выбранного вида
+    var BPM = window.BRAND_PM || {},
+      bnames = c.types
+        .map(function (x) {
+          return x.t;
+        })
+        .filter(function (x) {
+          return BPM[x];
+        });
+    if (bnames.length < 2)
+      bnames = (t.br || []).filter(function (x) {
+        return BPM[x];
+      });
+    var mkHtml =
+      bnames.length >= 2
+        ? '<section class="ios-sec" id="fc-mk"><h4>Производители: в чём разница</h4><div class="ios-card">' +
+          bnames
+            .map(function (b) {
+              var B = BPM[b];
+              return (
+                '<div class="mk"><div class="mk-h"><b>' +
+                esc(b) +
+                "</b><span>" +
+                esc(B.c) +
+                "</span></div>" +
+                B.plus
+                  .map(function (x) {
+                    return '<div class="row"><i class="ri ri-ok">+</i><span>' + esc(x) + "</span></div>";
+                  })
+                  .join("") +
+                B.minus
+                  .map(function (x) {
+                    return '<div class="row"><i class="ri ri-err">−</i><span>' + esc(x) + "</span></div>";
+                  })
+                  .join("") +
+                "</div>"
+              );
+            })
+            .join("") +
+          "</div></section>"
+        : "";
+    return (
+      fullCard({
+        skeys: ["g:" + c.t + "|" + t.t, "g:" + c.t, info.enc ? "p:" + info.enc : ""],
+        pickHtml: pickHtml,
+        photo: t.ph ? imgBox(t.ph, "photo-hero") : noPhoto("photo-hero"),
+        title: c.t,
+        sub: c.types.length > 1 ? t.t : "",
+        top: X.top,
+        what: what + (d && d !== what ? " " + d : ""),
+        ch: t.ch,
+        mk: mkHtml,
+        coat: coatOf(c, t),
+        load: loadHtml(c, t, sel),
+        calc: calcHtml(calcFor(c.t)),
+        cmp: cmpFor("g:" + c.t)
+          .map(cmpHtml)
+          .join(""),
+        faq: X.faq,
+        how: X.how,
+        err: X.err || E.err,
+        withHtml: salesRows("g:" + c.t),
+        sizes: sizeSec,
+        thread: threadSec,
+        sale: '<div class="vlist">' + rows.map(vrowHtml).join("") + "</div>",
+        saleN: rows.length,
+        saleT: "Что есть в продаже" + (sel ? " — " + sel : ""),
+        E: E,
+        brands: t.br,
+        extra:
+          info.enc && ENC[info.enc]
+            ? '<button class="btn btn-sm" data-go="#/p/' + info.enc + '">Инструкция и ошибки →</button>'
+            : ""
+      }) +
+      compareLinks(info.enc) +
+      (similar.length
+        ? '<section class="ios-sec"><h4>Похожие товары</h4><div class="pgrid">' +
+          similar
+            .map(function (x) {
+              return gcardTile(x);
+            })
+            .join("") +
+          "</div></section>"
+        : "")
+    );
+  }
+  function dwRefresh(t, st) {
+    var box = document.getElementById("mdRight"),
+      sc = window.scrollY;
+    var inp = box.querySelector("#dwT");
+    if (!inp) return;
+    dwThick[inp.getAttribute("data-dwkey")] = st;
+    box.innerHTML = goodsRight(t);
+    packImgs(box);
+    initCalcs(box);
+    bindGoodsRight(t);
+    window.scrollTo(0, sc);
+  }
+  function bindGoodsRight(t) {
+    var box = document.getElementById("mdRight");
+    Array.prototype.forEach.call(box.querySelectorAll("[data-dwl]"), function (b) {
+      b.addEventListener("click", function () {
+        var cur = document.getElementById("dwT");
+        dwRefresh(t, { L: +b.getAttribute("data-dwl"), T: cur ? cur.value : "" });
+      });
+    });
+    var dwT = box.querySelector("#dwT");
+    if (dwT)
+      dwT.addEventListener("change", function () {
+        var a = box.querySelector("[data-dwl][aria-pressed=true]");
+        dwRefresh(t, { L: a ? +a.getAttribute("data-dwl") : null, T: dwT.value });
+      });
+    if (dwT)
+      dwT.addEventListener("keyup", function (e) {
+        if (e.key === "Enter") dwT.blur();
+      });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-s1]"), function (b) {
+      b.addEventListener("click", function () {
+        gtSel[t.id] = b.getAttribute("data-s1");
+        box.innerHTML = goodsRight(t);
+        packImgs(box);
+        initCalcs(box);
+        bindGoodsRight(t);
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-pk]"), function (b) {
+      b.addEventListener("click", function () {
+        gtPack[t.id + "|" + (gtSel[t.id] || "")] = parseFloat(b.getAttribute("data-pk"));
+        var y = window.scrollY;
+        box.innerHTML = goodsRight(t);
+        packImgs(box);
+        initCalcs(box);
+        bindGoodsRight(t);
+        window.scrollTo(0, y);
+      });
+    });
+    Array.prototype.forEach.call(box.querySelectorAll("[data-gt]"), function (b) {
+      b.addEventListener("click", function () {
+        var nt = GTYPE[b.getAttribute("data-gt")];
+        if (!nt) return;
+        var sx = box.querySelector(".vgrid") ? box.querySelector(".vgrid").scrollLeft : 0;
+        box.innerHTML = goodsRight(nt);
+        packImgs(box);
+        initCalcs(box);
+        bindGoodsRight(nt);
+        var vg = box.querySelector(".vgrid");
+        if (vg) vg.scrollLeft = sx;
+        try {
+          history.replaceState(null, "", "#/gt/" + nt.id);
+        } catch (err) {}
+      });
+    });
+  }
+  function mdGoods(cardId, typeId) {
+    var c = GCARD[cardId];
+    if (!c) return go("#/enc");
+    var t = (typeId && GTYPE[typeId]) || c.types[0];
+    var solo = c.sub.cards.length === 1;
+    var head = crumbs((solo ? subCrumbs(c.sub).slice(0, 2) : subCrumbs(c.sub)).concat([[c.t]]));
+    render(head + '<div id="mdRight">' + goodsRight(t) + "</div>", {
+      title: c.t,
+      back: "#/c/" + c.sub.sec.id + (solo ? "" : "/" + c.sub.id),
+      tab: "enc"
+    });
+    bindGoodsRight(t);
+    playOpen();
+  }
+  // --- химия и крепёж: подраздел (например «Герметики») → вариант под задачу → линейка ---
+  function encThumb(k) {
+    return imgBox(PHOTOS[k] ? PHOTOS[k].src : "", "md-thumb");
+  }
+  function encRight(p) {
+    var k = p.k,
+      e = ENC[k],
+      m = byId[p.m];
+    function list(arr, tag) {
+      return (
+        "<" +
+        tag +
+        ">" +
+        arr
+          .map(function (x) {
+            return "<li>" + esc(x) + "</li>";
+          })
+          .join("") +
+        "</" +
+        tag +
+        ">"
+      );
+    }
+    var ls = linesOf(k);
+    var article =
+      '<div class="lesson">' +
+      (e.use && e.use.length ? "<h3>Где применяют</h3>" + list(e.use, "ul") : "") +
+      (e.spec && e.spec.length
+        ? "<h3>" +
+          esc(e.specTitle || "Размеры и параметры") +
+          '</h3><div class="table-wrap"><table><tbody>' +
+          e.spec
+            .map(function (r) {
+              return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div>"
+        : "") +
+      (e.how && e.how.length ? "<h3>Инструкция</h3>" + list(e.how, "ol") : "") +
+      "</div>";
+    var errs =
+      e.err && e.err.length
+        ? '<ul class="clist">' +
+          e.err
+            .map(function (x) {
+              return "<li>" + esc(x) + "</li>";
+            })
+            .join("") +
+          "</ul>"
+        : "";
+    return (
+      photoOrNo(k, "md-photo") +
+      '<h2 class="md-title">' +
+      esc(p.t) +
+      "</h2>" +
+      '<p class="md-what"><b>' +
+      esc(whatOf(e.d)) +
+      "</b> " +
+      esc(p.n) +
+      "</p>" +
+      howtoBtn(k) +
+      qBlock(
+        "Что есть в продаже?",
+        ls.length
+          ? '<div class="pgrid">' +
+              ls
+                .map(function (x) {
+                  return lineCard(x);
+                })
+                .join("") +
+              "</div>"
+          : "",
+        !!qOpen.sale,
+        "sale"
+      ) +
+      qBlock("Что предложить вместе?", salesRows(k, e.x), !!qOpen.with, "with") +
+      qBlock(
+        "Как применять?",
+        article + (m ? '<button class="btn btn-sm" data-go="#/m/' + m.id + '">Урок: ' + esc(m.title) + " →</button>" : ""),
+        !!qOpen.how,
+        "how"
+      ) +
+      qBlock("Какие бывают ошибки?", errs, !!qOpen.err, "err")
+    );
+  }
+  function bindQ(box) {
+    Array.prototype.forEach.call(box.querySelectorAll("details.q"), function (dEl) {
+      dEl.addEventListener("toggle", function () {
+        qOpen[dEl.getAttribute("data-q")] = dEl.open;
+      });
+    });
+  }
+  function mdEnc(sub, k, withSearch) {
+    var p = PIC[k] && ENC[k] ? PIC[k] : sub.types[0];
+    var head =
+      crumbs([["Ассортимент", "#/enc"], [sub.sec.t, "#/c/" + sub.sec.id], [sub.t]]) +
+      '<h1 class="h-display md-h">' +
+      esc(sub.t) +
+      "</h1>" +
+      (withSearch ? searchBox("Поиск в «" + sub.t + "»") : "");
+    var left = sub.types
+      .map(function (x) {
+        return mdItem(x.k, encThumb(x.k), x.t, x === p);
+      })
+      .join("");
+    mdRender(head + (withSearch ? '<div id="catBody">' : ""), left, encRight(p), {
+      title: sub.t,
+      back: "#/c/" + sub.sec.id,
+      tab: "enc"
+    });
+    if (withSearch) {
+      var md = document.querySelector(".md");
+      var wrap = document.getElementById("catBody");
+      wrap.appendChild(md);
+      bindSearch([sub]);
+    }
+    bindQ(document.getElementById("mdRight"));
+    playOpen();
+    document.querySelector(".md-left").addEventListener("click", function (e) {
+      var b = e.target.closest("[data-md]");
+      if (!b) return;
+      var np = PIC[b.getAttribute("data-md")];
+      if (!np) return;
+      Array.prototype.forEach.call(document.querySelectorAll(".md-item"), function (x) {
+        x.classList.toggle("on", x === b);
+      });
+      var box = document.getElementById("mdRight");
+      box.innerHTML = encRight(np);
+      packImgs(box);
+      bindQ(box);
+      try {
+        history.replaceState(null, "", "#/p/" + np.k);
+      } catch (err) {}
+      if (box.getBoundingClientRect().top < 60) window.scrollTo({ top: box.offsetTop - 70, behavior: "smooth" });
+    });
+  }
+  // ---- единая карточка: фото → для чего → полезное → энциклопедия → лайфхаки ----
+  function mainErrOf(o, E) {
+    var e = (o.err && o.err[0]) || (E.err && E.err[0]);
+    return typeof e === "string" ? e : "";
+  }
+  function fullCard(o) {
+    var E = o.E || {};
+    function rows(a, kind) {
+      return a
+        .map(function (x, i) {
+          var ic =
+            kind === "num"
+              ? '<i class="ri ri-num">' + (i + 1) + "</i>"
+              : kind === "err"
+                ? '<i class="ri ri-err">!</i>'
+                : kind === "hack"
+                  ? '<i class="ri ri-hack">✦</i>'
+                  : kind === "ok"
+                    ? '<i class="ri ri-ok">✓</i>'
+                    : '<i class="ri ri-dot"></i>';
+          return '<div class="row">' + ic + "<span>" + esc(x) + "</span></div>";
+        })
+        .join("");
+    }
+    function sec(id, t, body, foot) {
+      return body
+        ? '<section class="ios-sec" id="fc-' +
+            id +
+            '"><h4>' +
+            t +
+            '</h4><div class="ios-card">' +
+            body +
+            "</div>" +
+            (foot ? '<p class="ios-foot">' + foot + "</p>" : "") +
+            "</section>"
+        : "";
+    }
+    var ch =
+      o.ch && o.ch.length && typeof o.ch[0] === "object"
+        ? o.ch
+            .filter(function (r) {
+              return r[0] !== "Бренды";
+            })
+            .map(function (r) {
+              var k = String(r[0]).replace(/\.$/, ""),
+                v = String(r[1]);
+              if (/^Класс прочности/.test(k)) {
+                if (v === "2") v = /А4|A4/.test(o.sub || "") ? "А4-70" : "А2-70";
+                else if (v === "4") v = "А4-70";
+                else v = v.replace(",", ".");
+              }
+              return [k, v];
+            })
+        : [];
+    var SM = window.SIMPLE || {},
+      S = (o.skeys || [])
+        .map(function (k) {
+          return SM[k];
+        })
+        .filter(Boolean)[0];
+    var techWhat = "";
+    if (S) {
+      techWhat = o.what;
+      o.what = S[0];
+    }
+    var ency = [
+      ["Подробно", techWhat && techWhat !== S[0] ? techWhat : null],
+      ["Как делают", E.make],
+      ["Из чего", E.from],
+      ["Какие бывают", E.kinds && E.kinds.length ? E.kinds : null],
+      ["Где применяют", E.where],
+      ["Как твердеет", E.cure],
+      ["Хорошо липнет к", E.adh],
+      ["Плохо или не липнет", E.noadh],
+      ["Подвижность шва", E.move],
+      ["Красится", E.paint],
+      ["После монтажа", E.life]
+    ].filter(function (x) {
+      return x[1];
+    });
+    var pm = (E.plus || []).length || (E.minus || []).length;
+    // вверху — плитки выбора вида (с фото); большое фото — только если вида выбирать не из чего
+    var ph = o.pickHtml || "",
+      vi = ph.indexOf('<div class="vgrid">'),
+      endS = ph.lastIndexOf("</section>");
+    var vgrid = vi >= 0 ? ph.slice(vi, endS) : "",
+      rulesHtml = ph ? ph.slice(ph.indexOf("</h4>") + 5, vi >= 0 ? vi : endS) : "";
+    var nRules = (rulesHtml.match(/class="row pk"/g) || []).length;
+    if (!ph && o.pick && o.pick.length) {
+      rulesHtml = '<div class="ios-card">' + rows(o.pick) + "</div>";
+      nRules = o.pick.length;
+    }
+    function fold(title, hint, n, body) {
+      if (!body) return "";
+      return (
+        '<details class="fold"><summary><span style="min-width:0"><b>' +
+        title +
+        "</b>" +
+        (hint ? "<small>" + hint + "</small>" : "") +
+        "</span>" +
+        (n ? '<span class="fn">' + n + "</span>" : '<span class="fn"></span>') +
+        '<svg class="chev2" viewBox="0 0 24 24" fill="none" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="fold-body">' +
+        body +
+        "</div></details>"
+      );
+    }
+    var chRows = ch.filter(function (r) {
+      return !(r[0] === "Материал" && o.coat && /^(a2|a4|brass|polyamide)$/.test(o.coat) && window.COATINGS && COATINGS[o.coat]);
+    });
+    var chHtml =
+      chRows.length || o.coat
+        ? '<div class="ios-card">' +
+          chRows
+            .map(function (r) {
+              return '<div class="row kv"><span>' + esc(r[0]) + "</span><b>" + esc(r[1]) + "</b></div>";
+            })
+            .join("") +
+          (o.coat && window.COATINGS && COATINGS[o.coat]
+            ? '<button class="row kv coatrow" data-go="#/coat/' +
+              o.coat +
+              '"><span>' +
+              (/^(a2|a4|brass|polyamide)$/.test(o.coat) ? "Материал" : "Обработка") +
+              "</span><b>" +
+              esc(COATINGS[o.coat].t) +
+              '</b><i class="chev">›</i></button>'
+            : "") +
+          "</div>"
+        : "";
+    var faq = o.faq || E.faq || [];
+    var encyHtml =
+      ency.length || pm
+        ? '<div class="ios-card">' +
+          ency
+            .map(function (x, i) {
+              return (
+                '<div class="es"><div class="es-h"><i class="ri ri-num">' +
+                (i + 1) +
+                "</i><b>" +
+                x[0] +
+                "</b></div>" +
+                (typeof x[1] === "string"
+                  ? "<p>" + esc(x[1]) + "</p>"
+                  : '<div class="es-chips">' +
+                    x[1]
+                      .map(function (y) {
+                        return "<span>" + esc(y) + "</span>";
+                      })
+                      .join("") +
+                    "</div>") +
+                "</div>"
+              );
+            })
+            .join("") +
+          (pm
+            ? '<div class="es"><div class="es-h"><i class="ri ri-num">' +
+              (ency.length + 1) +
+              '</i><b>Плюсы и минусы</b></div><div class="pm2">' +
+              (E.plus || [])
+                .map(function (x) {
+                  return '<div class="row"><i class="ri ri-ok">+</i><span>' + esc(x) + "</span></div>";
+                })
+                .join("") +
+              (E.minus || [])
+                .map(function (x) {
+                  return '<div class="row"><i class="ri ri-err">−</i><span>' + esc(x) + "</span></div>";
+                })
+                .join("") +
+              "</div></div>"
+            : "") +
+          "</div>"
+        : "";
+    var folds =
+      fold(
+        "Характеристики",
+        chRows
+          .slice(0, 3)
+          .map(function (r) {
+            return r[0].toLowerCase();
+          })
+          .join(", "),
+        chRows.length,
+        chHtml
+      ) +
+      (nRules > 2 ? fold("Как подобрать", "правила выбора", nRules, rulesHtml) : "") +
+      fold(
+        "Частые ошибки",
+        "что делают неправильно",
+        (o.err || []).length,
+        o.err && o.err.length ? '<div class="ios-card">' + rows(o.err, "err") + "</div>" : ""
+      ) +
+      fold(
+        "Что спрашивают покупатели",
+        "готовые ответы",
+        faq.length,
+        faq.length
+          ? '<div class="ios-card">' +
+              faq
+                .map(function (qa) {
+                  return (
+                    '<div class="row qa"><i class="ri ri-q">?</i><span><b>' + esc(qa[0]) + "</b>" + esc(qa[1]) + "</span></div>"
+                  );
+                })
+                .join("") +
+              "</div>"
+          : ""
+      ) +
+      fold("Производители: в чём разница", "плюсы и минусы марок", 0, o.mk || "") +
+      fold("С чем берут", "что предложить вместе", 0, o.withHtml || withFromTasks(o.skeys)) +
+      fold("Что лучше", "сравнения", 0, o.cmp || "") +
+      fold("Какая резьба бывает", "шаг и сверло под резьбу", 0, o.thread || "") +
+      fold("Энциклопедия", "как делают, плюсы и минусы", 0, encyHtml) +
+      fold(
+        "Советы",
+        "хитрости продавца",
+        (E.hack || []).length,
+        E.hack && E.hack.length ? '<div class="ios-card">' + rows(E.hack, "hack") + "</div>" : ""
+      );
+    return (
+      '<div class="fc ios">' +
+      (vgrid
+        ? '<section class="ios-sec ios-pick vtop"><h4>Выберите вид</h4>' + vgrid + "</section>"
+        : '<div class="ios-hero">' + o.photo + "</div>") +
+      '<h1 class="ios-title">' +
+      esc(o.title) +
+      "</h1>" +
+      (o.sub ? '<p class="ios-sub">' + esc(o.sub) + "</p>" : "") +
+      (o.top ? '<p class="ios-top"><i class="ri ri-ok">✓</i>' + esc(o.top) + "</p>" : "") +
+      (o.what ? '<p class="ios-what">' + esc(o.what) + "</p>" : "") +
+      // инструкция — сразу после определения
+      (window.Steps ? Steps.html(o.title) : "") +
+      (o.how && o.how.length ? '<section class="ios-sec"><h4>Как использовать</h4><div class="ios-card">' + rows(o.how, "num") + "</div></section>" : "") +
+      (S && (S[1] || S[2])
+        ? '<div class="simple">' +
+          (S[1] && S[1].length
+            ? '<div class="sm-b"><b>Для чего</b>' +
+              S[1]
+                .map(function (x) {
+                  return "<p>" + esc(x) + "</p>";
+                })
+                .join("") +
+              "</div>"
+            : "") +
+          (S[2] && S[2].length
+            ? '<div class="sm-b"><b>Когда брать</b>' +
+              S[2]
+                .map(function (x) {
+                  return "<p>" + esc(x) + "</p>";
+                })
+                .join("") +
+              "</div>"
+            : "") +
+          "</div>"
+        : "") +
+      (mainErrOf(o, E)
+        ? '<div class="mainerr"><b>Главная ошибка покупателя</b><span>' + esc(mainErrOf(o, E)) + "</span></div>"
+        : "") +
+      (o.no ? '<p class="ios-no">Не подходит: ' + esc(o.no) + "</p>" : "") +
+      (E.adh
+        ? '<section class="ios-sec"><h4>Адгезия и шов</h4><div class="ios-card">' +
+          [
+            ["Как твердеет", E.cure],
+            ["Хорошо липнет к", E.adh],
+            ["Плохо или не липнет", E.noadh],
+            ["Подвижность шва", E.move],
+            ["Красится", E.paint]
+          ]
+            .filter(function (r) {
+              return r[1];
+            })
+            .map(function (r) {
+              return '<div class="row kv adh"><span>' + r[0] + "</span><b>" + esc(r[1]) + "</b></div>";
+            })
+            .join("") +
+          "</div></section>"
+        : "") +
+      artBtn(artFor(o)) +
+      (nRules && nRules <= 2 ? '<section class="ios-sec ios-pick">' + rulesHtml + "</section>" : "") +
+      (o.sizes || "") +
+      (o.load || "") +
+      (o.calc || "") +
+      (folds ? '<p class="folds-h">Подробнее — нажмите, чтобы открыть</p>' + folds : "") +
+      (o.extra ? '<div class="fc-extra">' + o.extra + "</div>" : "") +
+      (o.brands && o.brands.length ? '<p class="ios-foot">Бренды в магазине: ' + esc(o.brands.join(", ")) + "</p>" : "") +
+      "</div>"
+    );
+  }
+
+/* Энциклопедия от А до Я: статьи по группам товаров и материалам.
+   Части src/app/*.js склеиваются по порядку имён в одну функцию (см. tools/build.py). */
+  // ---------- Энциклопедия от А до Я: статьи по группам товаров ----------
+  var ART = window.ART || {};
+  var ART_FAM = {
+    screw: "screw",
+    metric: "metric",
+    nut: "nut",
+    washer: "washer",
+    dowel: "dowel",
+    anchor: "anchor",
+    chem: "chem",
+    perfo: "perfo",
+    nail: "nail",
+    drill: "drill",
+    bit: "bit",
+    disc: "disc",
+    foam: "foam",
+    sealant: "sealant",
+    glue: "glue",
+    paint: "paint",
+    wood: "paint",
+    mastic: "paint",
+    mix: "paint",
+    solvent: "solvent",
+    stainless: "metric"
+  };
+  var ART_SEC = {
+    krepezh: "perfo",
+    takelazh: "rigging",
+    "ruchnoy-instrument": "handtool",
+    elektroinstrument: "powertool",
+    pnevmoinstrument: "powertool",
+    "stanki-sverlilnye": "powertool",
+    "malaya-stroitelnaya-tekhnika": "powertool",
+    elektrika: "electric",
+    "dvernaya-furnitura": "doorlock",
+    zamki: "doorlock",
+    "garazhnaya-furnitura": "doorlock",
+    "mebelnaya-furnitura": "furniture",
+    "okonnaya-furnitura": "furniture",
+    "sadovyy-instrument": "garden",
+    "zimniy-inventar": "garden",
+    "lestnitsy-stremyanki-vyshki": "ladder",
+    khoztovary: "consum",
+    "izolyatsionnye-krovelnye-materialy": "roof",
+    "raskhodnye-materialy": "consum"
+  };
+  function artByTitle(t) {
+    t = String(t || "").toLowerCase();
+    var R = [
+      [/химическ|химанкер/, "chem"],
+      [/дюбел/, "dowel"],
+      [/анкер/, "anchor"],
+      [/заклеп|заклёп/, "rivet"],
+      [/хомут|стяжк/, "clamp"],
+      [/глухар|шуруп/, "woodscrew"],
+      [/саморез/, "screw"],
+      [/гайк/, "nut"],
+      [/шайб/, "washer"],
+      [/болт|винт|шпильк/, "metric"],
+      [/гвозд/, "nail"],
+      [/коронк/, "crown"],
+      [/сверл|бур\b|буры/, "drill"],
+      [/\bбит|насадк/, "bit"],
+      [/диск|круг/, "disc"],
+      [/пена/, "foam"],
+      [/герметик/, "sealant"],
+      [/клей|гвозди жидк/, "glue"],
+      [/уголок|уголки|пластин|кронштейн|опор|перфорир/, "perfo"]
+    ];
+    for (var i = 0; i < R.length; i++) if (R[i][0].test(t)) return R[i][1];
+    return "";
+  }
+  function artFor(o) {
+    var keys = o.skeys || [];
+    for (var i = 0; i < keys.length; i++) {
+      var k = keys[i];
+      if (k.indexOf("p:") === 0) {
+        var id = k.slice(2),
+          pc = PIC[id];
+        if (/^cr_/.test(id)) return "crown";
+        if (/^rv_/.test(id)) return "rivet";
+        if (id === "scr_lag") return "woodscrew";
+        if (/^ch_/.test(id)) return "chem";
+        if (/^(sv_|lub_|cl_)/.test(id)) return "solvent";
+        if (/^(pt_|sm_|wd_|ms_|sp_)/.test(id)) return "paint";
+        if (/^gl_/.test(id)) return "glue";
+        if (/^fm_/.test(id)) return "foam";
+        if (/^sl_/.test(id)) return "sealant";
+        if (/^tl_/.test(id)) return "paint";
+        if (pc && ART_FAM[pc.fam]) return ART_FAM[pc.fam];
+      }
+      if (k.indexOf("g:") === 0) {
+        var ct = k.slice(2).split("|")[0],
+          c = GCARD_BY_T[ct],
+          bt = artByTitle(ct),
+          sec = c && c.sub && c.sub.sec ? c.sub.sec.id : "";
+        if (sec === "krepezh" || sec === "raskhodnye-materialy") return bt || ART_SEC[sec] || "";
+        return ART_SEC[sec] || bt || "";
+      }
+    }
+    return artByTitle(o.title);
+  }
+  function artBtn(aid) {
+    var a = ART[aid];
+    if (!a) return "";
+    return (
+      '<button class="artbtn" data-go="#/art/' +
+      aid +
+      '"><span class="artbtn-i" aria-hidden="true">А–Я</span><span><b>' +
+      esc(a.t) +
+      " от А до Я</b><small>из чего и как делают, как устроены, виды, выбор, монтаж, уход, ошибки</small></span></button>"
+    );
+  }
+  var ART_SECS = [
+    ["from", "Из чего делают"],
+    ["make", "Как производят"],
+    ["parts", "Как устроено"],
+    ["kinds", "Какие бывают"],
+    ["pick", "Как выбрать"],
+    ["install", "Как установить"],
+    ["use", "Пользование и уход"],
+    ["err", "Частые ошибки"],
+    ["facts", "Интересно знать"]
+  ];
+  function viewArt(aid) {
+    var a = ART[aid];
+    if (!a) return viewArtIndex();
+    var secs = ART_SECS.filter(function (x) {
+      return a[x[0]] && a[x[0]].length;
+    });
+    var html =
+      crumbs([["Ассортимент", "#/enc"], ["Энциклопедия А–Я", "#/art"], [a.t]]) +
+      '<div class="eyebrow">Энциклопедия от А до Я</div><h1 class="h-display">' +
+      esc(a.t) +
+      "</h1>" +
+      '<p class="art-lead">' +
+      esc(a.lead) +
+      "</p>" +
+      '<div class="enctoc">' +
+      secs
+        .map(function (x) {
+          return '<a href="#" data-sec="' + x[0] + '">' + x[1] + "</a>";
+        })
+        .join("") +
+      "</div>" +
+      secs
+        .map(function (x, n) {
+          var v = a[x[0]],
+            body;
+          if (x[0] === "kinds")
+            body =
+              '<div class="art-kinds">' +
+              v
+                .map(function (k) {
+                  return '<div class="art-k"><b>' + esc(k[0]) + "</b><span>" + esc(k[1]) + "</span></div>";
+                })
+                .join("") +
+              "</div>";
+          else if (x[0] === "make" || x[0] === "install")
+            body =
+              '<ol class="art-ol">' +
+              v
+                .map(function (y) {
+                  return "<li>" + esc(y) + "</li>";
+                })
+                .join("") +
+              "</ol>";
+          else
+            body =
+              '<ul class="art-ul' +
+              (x[0] === "err" ? " art-err" : "") +
+              '">' +
+              v
+                .map(function (y) {
+                  return "<li>" + esc(y) + "</li>";
+                })
+                .join("") +
+              "</ul>";
+          return (
+            '<section class="art-sec" id="as-' +
+            x[0] +
+            '"><h2 class="lsec-h"><i>' +
+            (n + 1) +
+            "</i>" +
+            x[1] +
+            "</h2>" +
+            body +
+            "</section>"
+          );
+        })
+        .join("") +
+      '<div class="art-more"><button class="btn btn-ghost btn-block" data-go="#/art">Все статьи энциклопедии</button></div>';
+    render(html, { title: "Энциклопедия", back: "#/art", tab: "enc" });
+    var toc = app.querySelector(".enctoc");
+    if (toc)
+      toc.addEventListener("click", function (ev) {
+        var l = ev.target.closest("[data-sec]");
+        if (!l) return;
+        ev.preventDefault();
+        var el = document.getElementById("as-" + l.getAttribute("data-sec"));
+        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth" });
+      });
+  }
+  function viewArtIndex() {
+    var ids = Object.keys(ART);
+    var html =
+      crumbs([["Ассортимент", "#/enc"], ["Энциклопедия А–Я"]]) +
+      '<h1 class="h-display">Энциклопедия от А до Я</h1>' +
+      '<p class="art-lead">Всё о каждой группе товаров: из чего и как делают, как устроено, какие бывают, как выбрать, установить и пользоваться.</p>' +
+      '<div class="art-list">' +
+      ids
+        .map(function (id) {
+          var a = ART[id];
+          return (
+            '<button class="art-tile" data-go="#/art/' +
+            id +
+            '"><b>' +
+            esc(a.t) +
+            "</b><small>" +
+            esc(a.lead.split(". ")[0]) +
+            "</small></button>"
+          );
+        })
+        .join("") +
+      "</div>";
+    render(html, { title: "Энциклопедия", back: "#/enc", tab: "enc" });
+  }
+  // ---- характеристики и энциклопедия вида ----
+  var ENCY = window.ENCY || {};
+  function chTable(rows) {
+    if (!rows || !rows.length) return "";
+    return (
+      '<div class="chtab">' +
+      rows
+        .map(function (r) {
+          return "<div><span>" + esc(r[0]) + "</span><b>" + esc(r[1]) + "</b></div>";
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+  function encyBtn(href) {
+    return (
+      '<button class="encybtn" data-go="' +
+      href +
+      '"><span aria-hidden="true">📖</span><span><b>Энциклопедия</b><small>как делают, для чего, плюсы и минусы, где применять, ошибки, как подобрать</small></span></button>'
+    );
+  }
+  function encyGoods(t) {
+    var c = t.card,
+      best = ENCY[c.t + "|" + t.t];
+    if (!best)
+      Object.keys(ENCY).forEach(function (k) {
+        var i = k.indexOf("|");
+        if (!best && i > 0 && k.slice(0, i) === c.t && t.t.indexOf(k.slice(i + 1)) === 0) best = ENCY[k];
+      });
+    if (!best)
+      Object.keys(ENCY).forEach(function (k) {
+        if (!best && k.indexOf("|") < 0 && (c.t === k || c.t.indexOf(k + " ") === 0 || c.t.indexOf(k + "(") === 0))
+          best = ENCY[k];
+      });
+    return best || {};
+  }
+  function viewEncy(kind, id) {
+    var E,
+      title,
+      back,
+      photo,
+      base = {};
+    if (kind === "g") {
+      var t = GTYPE[id];
+      if (!t) return go("#/enc");
+      var c = t.card,
+        info = c.info;
+      E = encyGoods(t);
+      title = c.t + (c.types.length > 1 ? " — " + t.t : "");
+      back = "#/gt/" + t.id;
+      photo = t.ph ? imgBox(t.ph, "photo-hero") : noPhoto("photo-hero");
+      base = { why: cleanDesc(info.d) + (tdesc(t, info) ? " " + tdesc(t, info) : ""), pick: info.pick || [], ch: t.ch };
+    } else {
+      var p = PIC[id],
+        e = ENC[id];
+      if (!p || !e) return go("#/enc");
+      E = ENCY[id] || {};
+      title = p.t;
+      back = "#/p/" + id;
+      photo = photoOrNo(id, "photo-hero");
+      base = { why: cleanDesc(e.d) + " " + p.n, where: (e.use || []).join("; "), err: e.err || [], how: e.how || [], ch: e.spec };
+    }
+    function li(a) {
+      return (
+        "<ul>" +
+        a
+          .map(function (x) {
+            return "<li>" + esc(x) + "</li>";
+          })
+          .join("") +
+        "</ul>"
+      );
+    }
+    var secs = [
+      ["make", "Как делают", E.make ? "<p>" + esc(E.make) + "</p>" : ""],
+      ["why", "Для чего", "<p>" + esc(E.why || base.why || "") + "</p>"],
+      [
+        "pm",
+        "Плюсы и минусы",
+        (E.plus && E.plus.length) || (E.minus && E.minus.length)
+          ? '<div class="pm"><div class="pm-p">' +
+            li(
+              (E.plus || []).map(function (x) {
+                return "+ " + x;
+              })
+            ) +
+            '</div><div class="pm-m">' +
+            li(
+              (E.minus || []).map(function (x) {
+                return "− " + x;
+              })
+            ) +
+            "</div></div>"
+          : ""
+      ],
+      ["where", "Где применять", E.where || base.where ? "<p>" + esc(E.where || base.where) + "</p>" : ""],
+      [
+        "adh",
+        "Адгезия и подвижность",
+        E.adh
+          ? '<div class="chtab">' +
+            [
+              ["Как твердеет", E.cure],
+              ["Хорошо липнет к", E.adh],
+              ["Плохо или не липнет", E.noadh],
+              ["Подвижность шва", E.move],
+              ["Красится", E.paint]
+            ]
+              .filter(function (r) {
+                return r[1];
+              })
+              .map(function (r) {
+                return "<div><span>" + r[0] + "</span><b>" + esc(r[1]) + "</b></div>";
+              })
+              .join("") +
+            "</div>"
+          : ""
+      ],
+      [
+        "how",
+        "Как применять",
+        base.how && base.how.length
+          ? "<ol>" +
+            base.how
+              .map(function (x) {
+                return "<li>" + esc(x) + "</li>";
+              })
+              .join("") +
+            "</ol>"
+          : ""
+      ],
+      ["err", "Ошибки", (E.err || base.err || []).length ? li(E.err || base.err) : ""],
+      ["pick", "Как подобрать", (E.pick || base.pick || []).length ? li(E.pick || base.pick) : ""],
+      ["ch", "Характеристики", chTable(base.ch && base.ch.length && typeof base.ch[0] === "object" ? base.ch : [])]
+    ].filter(function (x) {
+      return x[2];
+    });
+    var html =
+      '<div class="eyebrow">Энциклопедия</div><h1 class="h-display">' +
+      esc(title) +
+      "</h1>" +
+      '<div class="enctoc">' +
+      secs
+        .map(function (x) {
+          return '<a href="#" data-sec="' + x[0] + '">' + esc(x[1]) + "</a>";
+        })
+        .join("") +
+      "</div>" +
+      '<div class="encrow">' +
+      photo +
+      "</div>" +
+      secs
+        .map(function (x, i) {
+          return (
+            '<details class="fold wfold" id="es-' +
+            x[0] +
+            '"' +
+            (i === 0 ? " open" : "") +
+            '><summary><span style="min-width:0"><b>' +
+            esc(x[1]) +
+            '</b></span><span class="fn"></span><svg class="chev2" viewBox="0 0 24 24" fill="none" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="fold-body wbody">' +
+            x[2] +
+            "</div></details>"
+          );
+        })
+        .join("") +
+      (!E.make ? '<p class="small muted">Раздел дополняется: «как делают», плюсы и минусы для этого вида ещё пишутся.</p>' : "");
+    render(html, { title: "Энциклопедия", back: back, tab: "enc" });
+    app.querySelector(".enctoc").addEventListener("click", function (ev) {
+      var a = ev.target.closest("[data-sec]");
+      if (!a) return;
+      ev.preventDefault();
+      var el = document.getElementById("es-" + a.getAttribute("data-sec"));
+      if (el) el.open = true;
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth" });
+    });
+  }
+  // ---- подбор вопросами: стажёр отвечает — приложение приводит к виду товара и учит по дороге ----
+  var WIZ = window.WIZ || {},
+    WIZ_BY_SUB = {};
+  Object.keys(WIZ).forEach(function (key) {
+    WIZ[key].key = key;
+    WIZ_BY_SUB[WIZ[key].sub] = WIZ[key];
+  });
+  function wizCard(r) {
+    var c = r.g && GCARD_BY_T[r.g];
+    if (!c) return { c: null, t: null };
+    var t = r.gt
+      ? c.types.filter(function (x) {
+          return x.t.indexOf(r.gt) === 0;
+        })[0]
+      : null;
+    return { c: c, t: t || c.types[0] };
+  }
+  function withRow(w) {
+    var e = typeof w === "string" ? SL[w] : null;
+    var link = e ? e[3] : w[0],
+      t = e ? e[0] : w[1],
+      why = e ? e[2] : w[2];
+    var img = linkImg(link),
+      href = salesLink(link);
+    if (!img) return "";
+    return (
+      '<div class="wwith"' +
+      (href ? ' data-go="' + href + '"' : "") +
+      ">" +
+      (img ? '<div class="sale-img"><img src="' + esc(img) + '" alt="" loading="lazy"></div>' : noPhoto("sale-img")) +
+      "<div><b>" +
+      esc(t) +
+      "</b> — " +
+      esc(e ? whatOf(why) : why) +
+      "</div></div>"
+    );
+  }
+  function wfoldOpen(t, hint) {
+    return (
+      '<details class="fold wfold"><summary><span style="min-width:0"><b>' +
+      t +
+      "</b><small>" +
+      hint +
+      '</small></span><span class="fn"></span><svg class="chev2" viewBox="0 0 24 24" fill="none" stroke-width="2.2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><div class="fold-body wbody">'
+    );
+  }
+  function wfold(t, hint, body) {
+    return wfoldOpen(t, hint) + body + "</div></details>";
+  }
+  function viewWiz(key, pathStr) {
+    var W = WIZ[key];
+    if (!W) return go("#/enc");
+    var path = (pathStr || "")
+      .split(".")
+      .filter(function (x) {
+        return x !== "";
+      })
+      .map(Number);
+    var node = W.nodes[W.start],
+      trail = [],
+      ok = [];
+    for (var i = 0; i < path.length; i++) {
+      var a = node.a && node.a[path[i]];
+      if (!a || !W.nodes[a[2]]) break;
+      trail.push(a[1]);
+      ok.push(path[i]);
+      node = W.nodes[a[2]];
+    }
+    var parts = W.sub.split("/"),
+      sub = SUB[W.sub],
+      base = "#/w/" + key + "/" + ok.join(".");
+    var chips =
+      '<div class="wpath"><span>' +
+      esc(W.t) +
+      "</span>" +
+      trail
+        .map(function (t, j) {
+          return '<a href="#/w/' + key + "/" + ok.slice(0, j).join(".") + '">' + esc(t) + "</a>";
+        })
+        .join("") +
+      "</div>";
+    var html = chips,
+      back = ok.length ? "#/w/" + key + "/" + ok.slice(0, -1).join(".") : "#/pick";
+    if (node.q) {
+      html +=
+        '<div class="eyebrow">Подбор · вопрос ' +
+        (ok.length + 1) +
+        "</div>" +
+        '<h1 class="h-display wq">' +
+        esc(node.q) +
+        "</h1>" +
+        '<p class="muted small" style="margin:0">Выберите ответ — приложение подскажет, какой товар нужен.</p>' +
+        (node.tip ? '<p class="wtip">💡 ' + esc(node.tip) + "</p>" : "") +
+        '<div class="wans">' +
+        node.a
+          .map(function (a, j) {
+            return (
+              '<button class="wa" data-go="' +
+              base +
+              (ok.length ? "." : "") +
+              j +
+              '"><span class="wa-ic" aria-hidden="true">' +
+              a[0] +
+              "</span><span>" +
+              esc(a[1]) +
+              (a[3] ? "<small>" + esc(a[3]) + "</small>" : "") +
+              '</span><i aria-hidden="true">›</i></button>'
+            );
+          })
+          .join("") +
+        "</div>" +
+        (sub
+          ? '<button class="linkish wall" data-go="#/ca/' + W.sub + '">Все товары раздела «' + esc(sub.t) + "» →</button>"
+          : "");
+    } else {
+      var r = node.r,
+        gc = wizCard(r),
+        p = r.k && PIC[r.k];
+      var title = p ? p.t : gc.c ? gc.c.t + (r.gt && gc.t && gc.c.types.length > 1 ? " — " + gc.t.t : "") : "";
+      var img = p
+        ? photoOrNo(r.k, "photo-hero")
+        : gc.t && gc.t.ph
+          ? imgBox(gc.t.ph, "photo-hero")
+          : gc.c && gc.c.ph
+            ? imgBox(gc.c.ph, "photo-hero")
+            : noPhoto("photo-hero");
+      var more = p ? "#/p/" + r.k : gc.t && r.gt ? "#/gt/" + gc.t.id : gc.c ? "#/g/" + gc.c.id : "";
+      html +=
+        '<div class="wok">✓ Подходит</div><h1 class="h-display wq">' +
+        esc(title) +
+        "</h1>" +
+        '<div class="wres">' +
+        img +
+        "</div>" +
+        wfold(
+          "Как применять",
+          "шаги",
+          "<ol>" +
+            r.use
+              .map(function (x) {
+                return "<li>" + esc(x) + "</li>";
+              })
+              .join("") +
+            "</ol>"
+        ) +
+        wfold("Почему именно это", "объяснение", "<p>" + esc(r.why) + "</p>") +
+        (r.rate
+          ? wfoldOpen("Расход", "сколько нужно") +
+            "<p>" +
+            esc(r.rate) +
+            "</p>" +
+            (r.calc
+              ? '<div class="wcalc" data-per="' +
+                r.calc[1] +
+                '" data-u="' +
+                esc(r.calc[2].join("|")) +
+                '"><span>' +
+                esc(r.calc[0]) +
+                ':</span><button type="button" data-d="-1" aria-label="Меньше">−</button><input class="wn" type="number" inputmode="decimal" min="1" value="1" aria-label="Количество — можно вписать"><button type="button" data-d="1" aria-label="Больше">+</button><span>→ <b class="wout"></b></span></div>'
+              : "") +
+            "</div></details>"
+          : "") +
+        (r.with && r.with.length ? wfold("С чем берём", "что предложить вместе", r.with.map(withRow).join("")) : "") +
+        (p ? encyBtn("#/e/p/" + r.k) : gc.t ? encyBtn("#/e/g/" + gc.t.id) : "") +
+        (more ? '<button class="btn btn-block" data-go="' + more + '">Размеры и подробности →</button>' : "") +
+        '<button class="btn btn-ghost btn-block" data-go="#/w/' +
+        key +
+        '/">Подобрать заново</button>';
+    }
+    render(html, { title: W.t, back: back, tab: "enc" });
+    var calc = app.querySelector(".wcalc");
+    if (calc) {
+      var per = parseFloat(calc.getAttribute("data-per")),
+        u = calc.getAttribute("data-u").split("|"),
+        n = 1;
+      var inp = calc.querySelector(".wn");
+      var upd = function (fromInput) {
+        var k = Math.max(1, Math.ceil(n / per - 1e-9));
+        if (!fromInput) inp.value = n;
+        calc.querySelector(".wout").textContent = k + " " + plural(k, u[0], u[1], u[2]);
+      };
+      calc.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-d]");
+        if (!b) return;
+        n = Math.max(1, Math.round((n + +b.getAttribute("data-d")) * 10) / 10);
+        upd();
+      });
+      inp.addEventListener("focus", function () {
+        inp.select();
+      });
+      inp.addEventListener("input", function () {
+        var v = parseFloat(String(inp.value).replace(",", "."));
+        if (v > 0) {
+          n = v;
+          upd(true);
+        }
+      });
+      inp.addEventListener("blur", function () {
+        upd();
+      });
+      upd();
+    }
+  }
+  // ---- химия и справочные виды: шаг 1 «какой нужен?» → шаг 2 разновидность → шаг 3 бренд; всё открыто ----
+  function chemGroups(sub) {
+    if (sub._g) return sub._g;
+    var cfg = (window.CHEM_GROUPS || {})[sub.id],
+      keys = sub.types.map(function (p) {
+        return p.k;
+      }),
+      used = {},
+      gs = [];
+    (cfg || []).forEach(function (g) {
+      var ks = g.ks.filter(function (k) {
+        return keys.indexOf(k) >= 0;
+      });
+      if (ks.length) {
+        ks.forEach(function (k) {
+          used[k] = 1;
+        });
+        gs.push({ t: g.t, ks: ks, d: g.d, ok: g.ok, no: g.no, acc: g.acc });
+      }
+    });
+    sub.types.forEach(function (p) {
+      if (!used[p.k]) gs.push({ t: p.t, ks: [p.k], d: p.n });
+    });
+    return (sub._g = gs);
+  }
+  function groupOf(sub, k) {
+    var gs = chemGroups(sub);
+    for (var i = 0; i < gs.length; i++) if (gs[i].ks.indexOf(k) >= 0) return i;
+    return 0;
+  }
+  function viewChemSub(sub) {
+    var gs = chemGroups(sub),
+      base = "#/cg/" + sub.sec.id + "/" + sub.id + "/";
+    var html =
+      crumbs([["Ассортимент", "#/enc"], [sub.sec.t, "#/c/" + sub.sec.id], [sub.t]]) +
+      '<h1 class="h-display">' +
+      esc(sub.t) +
+      "</h1>" +
+      (WIZ_BY_SUB[sub.sec.id + "/" + sub.id]
+        ? '<button class="pickbtn" data-go="#/w/' +
+          WIZ_BY_SUB[sub.sec.id + "/" + sub.id].key +
+          '/">🧭 Подобрать товар вопросами</button>'
+        : "") +
+      searchBox("Поиск в «" + sub.t + "»") +
+      '<div id="catBody" class="stack"><h2 class="h2">Какой нужен?</h2><div class="cglist">' +
+      gs
+        .map(function (g, i) {
+          var k = g.ks.filter(function (x) {
+            return PHOTOS[x];
+          })[0];
+          var nl = g.ks.reduce(function (a, x) {
+            return a + linesOf(x).length;
+          }, 0);
+          return (
+            '<button class="cg" data-go="' +
+            base +
+            i +
+            '">' +
+            (k ? imgBox(PHOTOS[k].src, "cg-img") : noPhoto("cg-img")) +
+            '<span class="cg-body"><b>' +
+            esc(g.t) +
+            "</b>" +
+            (g.d ? "<span>" + esc(g.d) + "</span>" : "") +
+            (g.ok ? '<span class="cg-ok">✓ ' + esc(g.ok) + "</span>" : "") +
+            (g.no ? '<span class="cg-no">✕ ' + esc(g.no) + "</span>" : "") +
+            '<span class="cg-n">' +
+            (g.ks.length > 1
+              ? g.ks.length + " " + plural(g.ks.length, "разновидность", "разновидности", "разновидностей") + " · "
+              : "") +
+            (nl ? nl + " " + plural(nl, "линейка", "линейки", "линеек") + " в наличии" : "нет в выгрузке магазина") +
+            "</span></span></button>"
+          );
+        })
+        .join("") +
+      "</div></div>";
+    render(html, { title: sub.t, back: "#/c/" + sub.sec.id, tab: "enc" });
+    bindSearch([sub]);
+    playOpen();
+  }
+  function encArticle(e, m) {
+    function list(arr, tag) {
+      return (
+        "<" +
+        tag +
+        ">" +
+        arr
+          .map(function (x) {
+            return "<li>" + esc(x) + "</li>";
+          })
+          .join("") +
+        "</" +
+        tag +
+        ">"
+      );
+    }
+    return (
+      '<div class="lesson">' +
+      (e.use && e.use.length ? "<h3>Где применяют</h3>" + list(e.use, "ul") : "") +
+      (e.spec && e.spec.length
+        ? "<h3>" +
+          esc(e.specTitle || "Размеры и параметры") +
+          '</h3><div class="table-wrap"><table><tbody>' +
+          e.spec
+            .map(function (r) {
+              return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div>"
+        : "") +
+      (e.how && e.how.length ? "<h3>Инструкция</h3>" + list(e.how, "ol") : "") +
+      "</div>" +
+      (m ? '<button class="btn btn-sm" data-go="#/m/' + m.id + '">Урок: ' + esc(m.title) + " →</button>" : "")
+    );
+  }
+  function viewChemGroup(secId, subId, gi, k) {
+    var sub = SUB[secId + "/" + subId];
+    if (!sub) return go("#/enc");
+    var gs = chemGroups(sub),
+      g = gs[gi];
+    if (!g) return viewChemSub(sub);
+    if (g.ks.indexOf(k) < 0) k = g.ks[0];
+    var p = PIC[k],
+      e = ENC[k],
+      E = ENCY[k] || {},
+      m = byId[p.m],
+      ls = linesOf(k),
+      base = "#/cg/" + secId + "/" + subId + "/" + gi + "/";
+    var vars = [];
+    gs.forEach(function (gg, j) {
+      if (!gg.acc)
+        gg.ks.forEach(function (x) {
+          if (PIC[x]) vars.push([j, x]);
+        });
+    });
+    function topOf(x) {
+      var EE = ENCY[x] || {};
+      return EE.top || (EE.plus && EE.plus[0]) || whatOf(ENC[x] ? ENC[x].d : "");
+    }
+    var pickHtml =
+      '<section class="ios-sec ios-pick"><h4>Как подобрать</h4>' +
+      (E.pick && E.pick.length
+        ? '<div class="ios-card">' +
+          E.pick
+            .map(function (x) {
+              var i = x.indexOf(" — ");
+              return (
+                '<div class="row pk">' +
+                (i > 0
+                  ? "<b>" + esc(x.slice(0, i)) + "</b><span>" + esc(x.slice(i + 3)) + "</span>"
+                  : "<span>" + esc(x) + "</span>") +
+                "</div>"
+              );
+            })
+            .join("") +
+          "</div>"
+        : "") +
+      '<div class="vgrid">' +
+      vars
+        .map(function (v) {
+          return (
+            '<button class="vtile' +
+            (v[1] === k ? " on" : "") +
+            '" data-go="#/cg/' +
+            secId +
+            "/" +
+            subId +
+            "/" +
+            v[0] +
+            "/" +
+            v[1] +
+            '"' +
+            (v[1] === k ? ' aria-current="true"' : "") +
+            ">" +
+            (PHOTOS[v[1]]
+              ? '<span class="vt-img"><img src="' + esc(PHOTOS[v[1]].src) + '" alt="" loading="lazy"></span>'
+              : noPhoto("vt-img")) +
+            "<b>" +
+            esc(PIC[v[1]].t) +
+            "</b><span>" +
+            esc(topOf(v[1])) +
+            "</span>" +
+            (v[1] === k ? '<i class="vt-on" aria-hidden="true">✓</i>' : "") +
+            "</button>"
+          );
+        })
+        .join("") +
+      "</div></section>";
+    var brands = [];
+    ls.forEach(function (l) {
+      if (l.b && brands.indexOf(l.b) < 0) brands.push(l.b);
+    });
+    var html =
+      crumbs([["Ассортимент", "#/enc"], [sub.sec.t, "#/c/" + secId], [sub.t, "#/c/" + secId + "/" + subId], [p.t]]) +
+      fullCard({
+        skeys: ["p:" + k],
+        pickHtml: pickHtml,
+        photo: photoOrNo(k, "photo-hero"),
+        title: p.t,
+        top: topOf(k),
+        calc: calcHtml(calcFor(null, k)),
+        cmp: cmpFor("p:" + k)
+          .map(cmpHtml)
+          .join(""),
+        what: E.why || whatOf(e.d),
+        no: g.no,
+        ch: e.spec,
+        how: E.how || e.how,
+        err: E.err || e.err,
+        withHtml: salesRows(k, e.x),
+        brands: brands,
+        E: E,
+        extra:
+          howtoBtn(k) + (m ? '<button class="btn btn-sm" data-go="#/m/' + m.id + '">Урок: ' + esc(m.title) + " →</button>" : "")
+      });
+    render(html, { title: g.t, back: "#/c/" + secId + "/" + subId, tab: "enc" });
+    playOpen();
+  }
+  function viewLine(id) {
+    var l = LINE[id];
+    if (!l) return go("#/enc");
+    var p = PIC[l.k],
+      e = ENC[l.k];
+    var rows = [];
+    if (l.b) rows.push(["Производитель", l.b]);
+    if (l.c) rows.push(["Раздел каталога", l.c]);
+    Object.keys(l.props).forEach(function (k) {
+      rows.push([k, l.props[k]]);
+    });
+    var sib = LINES.filter(function (x) {
+      return x.k === l.k && x.id !== l.id;
+    });
+    function tags(arr, cls) {
+      return (
+        '<div class="tags">' +
+        arr
+          .map(function (x) {
+            return '<span class="tag' + (cls ? " " + cls : "") + '">' + esc(x) + "</span>";
+          })
+          .join("") +
+        "</div>"
+      );
+    }
+    var html =
+      '<div class="stack"><span class="eyebrow">' +
+      esc(l.c || FAM_NAME[l.fam] || "") +
+      '</span><h1 class="h-display">' +
+      esc(l.t) +
+      "</h1>" +
+      (l.b ? '<span class="muted">' + esc(l.b) + "</span>" : "") +
+      "</div>" +
+      (l.ph
+        ? '<div class="photo photo-hero"><img src="' +
+          esc(l.ph) +
+          '" alt="' +
+          esc(l.t) +
+          '" onerror="this.parentNode.hidden=true"></div>'
+        : "") +
+      '<div class="lfacts">' +
+      '<div><span class="eyebrow">Позиций в линейке</span><b>' +
+      l.n +
+      "</b></div>" +
+      (l.st
+        ? '<div><span class="eyebrow">Наличие</span><b>в ' +
+          l.st +
+          " " +
+          plural(l.st, "магазине", "магазинах", "магазинах") +
+          "</b></div>"
+        : "") +
+      "</div>" +
+      '<article class="lesson">' +
+      (l.cols.length ? "<h3>Цвета" + (l.cols.length > 1 ? " · " + l.cols.length : "") + "</h3>" + tags(l.cols, "tag-col") : "") +
+      (l.packs.length ? "<h3>Фасовка</h3>" + tags(l.packs) : "") +
+      (l.sizes.length ? "<h3>Размеры</h3>" + tags(l.sizes) : "") +
+      (rows.length
+        ? '<h3>Характеристики</h3><div class="table-wrap"><table><tbody>' +
+          rows
+            .map(function (r) {
+              return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div>"
+        : "") +
+      "</article>" +
+      (p && e
+        ? '<section class="stack"><div class="eyebrow">Вид товара</div>' +
+          '<button class="pcard ptype" data-go="#/p/' +
+          l.k +
+          '">' +
+          thumbHtml(l.k) +
+          "<span><b>" +
+          esc(p.t) +
+          '</b><span class="muted small">' +
+          esc(p.n) +
+          "</span>" +
+          '<span class="lmore">Описание, инструкция, ошибки и допродажа →</span></span></button>' +
+          (e.err && e.err.length
+            ? '<div class="callout warn"><b>ГЛАВНАЯ ОШИБКА</b><span>' + esc(e.err[0]) + "</span></div>"
+            : "") +
+          "</section>" +
+          salesHtml(l.k, e.x)
+        : "") +
+      (sib.length
+        ? '<section class="stack"><div class="eyebrow">Ещё в этом виде · ' +
+          sib.length +
+          '</div><div class="pgrid">' +
+          sib
+            .map(function (x) {
+              return lineCard(x);
+            })
+            .join("") +
+          "</div></section>"
+        : "");
+    var ws = whereLine(l);
+    render(
+      (ws
+        ? crumbs([["Ассортимент", "#/enc"], [ws.sec.t, "#/c/" + ws.sec.id], [ws.t, "#/c/" + ws.sec.id + "/" + ws.id], ["Товар"]])
+        : "") + html,
+      { title: l.t, back: ws ? "#/c/" + ws.sec.id + "/" + ws.id : "#/enc", tab: "enc" }
+    );
+  }
+  function viewProduct(k) {
+    var p = PIC[k],
+      e = ENC[k];
+    if (!p || !e) return go("#/enc");
+    var m = byId[p.m];
+    var wsub = whereType(k);
+    if (wsub) {
+      var gi = groupOf(wsub, k);
+      try {
+        history.replaceState(null, "", "#/cg/" + wsub.sec.id + "/" + wsub.id + "/" + gi + "/" + k);
+      } catch (er) {}
+      return viewChemGroup(wsub.sec.id, wsub.id, gi, k);
+    }
+    var same = (
+      wsub
+        ? wsub.types
+        : PRODUCTS.filter(function (x) {
+            return x.fam === p.fam;
+          })
+    ).filter(function (x) {
+      return x.k !== k;
+    });
+    var idx = PRODUCTS.indexOf(p);
+    var prev = PRODUCTS[idx - 1],
+      next = PRODUCTS[idx + 1];
+    function list(arr, tag) {
+      return (
+        "<" +
+        tag +
+        ">" +
+        arr
+          .map(function (x) {
+            return "<li>" + esc(x) + "</li>";
+          })
+          .join("") +
+        "</" +
+        tag +
+        ">"
+      );
+    }
+    var gcard = null;
+    if (!wsub)
+      Object.keys(GCARD).forEach(function (id) {
+        var c = GCARD[id];
+        if (!gcard && c.info && c.info.enc === k) gcard = c;
+      });
+    var article =
+      '<article class="lesson">' +
+      (e.use && e.use.length ? "<h3>Где применяют</h3>" + list(e.use, "ul") : "") +
+      (e.spec && e.spec.length
+        ? "<h3>" +
+          esc(e.specTitle || "Размеры и параметры") +
+          '</h3><div class="table-wrap"><table><tbody>' +
+          e.spec
+            .map(function (r) {
+              return "<tr><td>" + esc(r[0]) + "</td><td>" + esc(r[1]) + "</td></tr>";
+            })
+            .join("") +
+          "</tbody></table></div>"
+        : "") +
+      (e.err && e.err.length
+        ? '<div class="callout warn"><b>ОШИБКИ</b><ul class="clist">' +
+          e.err
+            .map(function (x) {
+              return "<li>" + esc(x) + "</li>";
+            })
+            .join("") +
+          "</ul></div>"
+        : "") +
+      "</article>";
+    var ls = LINES.filter(function (x) {
+      return x.k === k;
+    });
+    var html =
+      (wsub && wsub.types.length > 1
+        ? '<div class="tswitch" role="list" aria-label="Варианты">' +
+          wsub.types
+            .map(function (x) {
+              return encTile(x, x.k === k);
+            })
+            .join("") +
+          "</div>"
+        : "") +
+      '<div class="stack"><span class="eyebrow">' +
+      esc(wsub ? wsub.t : FAM_NAME[p.fam] || "") +
+      '</span><h1 class="h-display">' +
+      esc(p.t) +
+      "</h1></div>" +
+      (!wsub || wsub.types.length < 2 ? photoOrNo(k, "photo-hero") : "") +
+      '<p class="lead">' +
+      esc(cleanDesc(e.d)) +
+      "</p>" +
+      // инструкция — сразу после определения: схема по шагам и текст шагов
+      (window.Steps ? Steps.html(p.t) : "") +
+      (e.how && e.how.length ? '<article class="lesson lhow"><h3>Инструкция</h3>' + list(e.how, "ol") + "</article>" : "") +
+      howtoBtn(k) +
+      artBtn(artFor({ skeys: ["p:" + k], title: p.t })) +
+      (ls.length
+        ? '<section class="stack"><div class="group-head"><h2 class="h2">Выберите линейку</h2><span class="eyebrow">' +
+          ls.length +
+          '</span></div><div class="pgrid">' +
+          ls
+            .map(function (x) {
+              return lineCard(x);
+            })
+            .join("") +
+          "</div></section>"
+        : "") +
+      compareLinks(k) +
+      (gcard ? article : "") +
+      salesHtml(k, e.x) +
+      (!gcard ? article : "") +
+      (m ? '<button class="btn btn-block" data-go="#/m/' + m.id + '">Урок: ' + m.code + " · " + esc(m.title) + "</button>" : "");
+    var ws = wsub,
+      gc = gcard;
+    if (gc)
+      return render(crumbs(subCrumbs(gc.sub).concat([[gc.t, "#/g/" + gc.id], ["Как применять"]])) + html, {
+        title: p.t,
+        back: "#/g/" + gc.id,
+        tab: "enc"
+      });
+    render(
+      (ws
+        ? crumbs([["Ассортимент", "#/enc"], [ws.sec.t, "#/c/" + ws.sec.id], [ws.t, "#/c/" + ws.sec.id + "/" + ws.id], [p.t]])
+        : "") + html,
+      { title: p.t, back: ws ? "#/c/" + ws.sec.id + "/" + ws.id : "#/enc", tab: "enc" }
+    );
+  }
+
+/* Результаты сотрудника и тренажёры: карточки, «Клиент спрашивает», «Собери комплект», путь новичка, быстрый подбор.
+   Части src/app/*.js склеиваются по порядку имён в одну функцию (см. tools/build.py). */
+  // ---------- results ----------
+  var confirmReset = false;
+  function viewResults() {
+    var o = overall();
+    var rows = MODULES.map(function (m) {
+      var b = state.best[m.id];
+      return (
+        '<tr><td class="cell-mod"><span class="mono small muted">' +
+        m.code +
+        "</span><br>" +
+        esc(m.title) +
+        "</td><td>" +
+        (state.studied[m.id] ? "да" : "—") +
+        "</td><td>" +
+        (b == null ? "—" : '<span class="pill ' + (b >= PASS ? "pill-ok" : "pill-bad") + '">' + pct(b) + "%</span>") +
+        "</td></tr>"
+      );
+    }).join("");
+    var exams = state.exams.length
+      ? state.exams
+          .map(function (e) {
+            var d = new Date(e.d);
+            var ds = isNaN(d)
+              ? ""
+              : d.toLocaleDateString("ru-RU") + " " + d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+            return (
+              '<div class="row" style="justify-content:space-between"><span class="mono small">' +
+              ds +
+              '</span><span class="pill ' +
+              (e.s >= PASS ? "pill-ok" : "pill-bad") +
+              '">' +
+              pct(e.s) +
+              "% · " +
+              e.n +
+              " вопр.</span></div>"
+            );
+          })
+          .join("")
+      : '<p class="muted small">Экзамен ещё не сдавался.</p>';
+    var html =
+      '<section class="panel"><div class="eyebrow">Сотрудник</div><h1 class="h2">' +
+      (state.name ? esc(state.name) : "Имя не указано") +
+      "</h1>" +
+      '<p class="small muted">Изучено модулей: ' +
+      o.studied +
+      " из " +
+      MODULES.length +
+      ". Сдано тестов: " +
+      o.passed +
+      " из " +
+      MODULES.length +
+      ". Ошибок в работе: " +
+      o.mistakes +
+      ".</p></section>" +
+      '<section class="panel"><div class="eyebrow">Итоговый экзамен</div>' +
+      exams +
+      "</section>" +
+      '<div class="table-wrap"><table><thead><tr><th>Модуль</th><th>Изучен</th><th>Тест</th></tr></thead><tbody>' +
+      rows +
+      "</tbody></table></div>" +
+      '<section class="panel"><div class="eyebrow">Настройки</div>' +
+      '<div class="field"><label for="renameInput">Имя сотрудника</label><input class="search" id="renameInput" value="' +
+      esc(state.name) +
+      '"></div>' +
+      '<button class="btn" id="renameBtn">Сохранить имя</button>' +
+      (confirmReset
+        ? '<p class="small">Весь прогресс и результаты на этом устройстве будут удалены.</p><div class="grid-2"><button class="btn btn-danger" id="resetYes">Да, сбросить</button><button class="btn" id="resetNo">Отмена</button></div>'
+        : '<button class="btn btn-danger" id="resetBtn">Сбросить прогресс</button>') +
+      "</section>";
+    render(html, { title: "Мои результаты", back: "#/tests", tab: "test" });
+    document.getElementById("renameBtn").addEventListener("click", function () {
+      state.name = document.getElementById("renameInput").value.trim().slice(0, 60);
+      save();
+      viewResults();
+    });
+    var rb = document.getElementById("resetBtn");
+    if (rb)
+      rb.addEventListener("click", function () {
+        confirmReset = true;
+        viewResults();
+      });
+    var ry = document.getElementById("resetYes");
+    if (ry)
+      ry.addEventListener("click", function () {
+        var n = state.name;
+        state = blankState();
+        state.name = n;
+        save();
+        confirmReset = false;
+        viewResults();
+      });
+    var rn = document.getElementById("resetNo");
+    if (rn)
+      rn.addEventListener("click", function () {
+        confirmReset = false;
+        viewResults();
+      });
+  }
+
+  // ===================== Новое: интервальное повторение, карточки, тренажёр, путь новичка, быстрый подбор =====================
+  function tomorrow() {
+    var d = new Date();
+    d.setHours(0, 0, 0, 0);
+    return d.getTime() + 86400000;
+  }
+  function isDue(v) {
+    return v === 1 || v === true || (typeof v === "number" && v <= Date.now());
+  }
+  function dueKeys(obj, valid) {
+    return Object.keys(obj || {}).filter(function (k) {
+      return (!valid || valid(k)) && isDue(obj[k]);
+    });
+  }
+  function dueMistakes() {
+    return dueKeys(state.mistakes, function (k) {
+      return Q_BY_KEY[k];
+    });
+  }
+  var REF_NICE = {
+    "Дюбель для гипсокартона|Fischer": "Fischer DuoTec — опрокидной дюбель",
+    "Дюбель для гипсокартона|Wkret-met": "Driva Wkret-met — нейлон и металл",
+    "Дюбель для гипсокартона|Без марки (Китай)": "«Бабочка» и Driva",
+    "Дюбель для гипсокартона|Другие марки": "PBA, PBAM, TWIN с шурупом"
+  };
+  function refName(r) {
+    if (REF_NICE[r.slice(2)]) return REF_NICE[r.slice(2)];
+    if (r.indexOf("g:") === 0) {
+      var pp = r.slice(2).split("|");
+      return pp[1] && !/^(Wkret-met|Fischer|Без марки|Другие марки|Россия)/.test(pp[1])
+        ? pp[0] + " — " + pp[1].toLowerCase()
+        : pp[0];
+    }
+    return (PIC[r.slice(2)] || {}).t || r.slice(2);
+  }
+  function shortTitle(t) {
+    return String(t).replace(/\s*\([^)]*\)\s*$/, "");
+  }
+
+  // ---------- карточки-флешки ----------
+  var cardRun = null;
+  function cardDeck(topic) {
+    var out = [],
+      seen = {};
+    function addP(p) {
+      if (seen["p" + p.k]) return;
+      var img = photoOf(p.k);
+      if (!img) return;
+      seen["p" + p.k] = 1;
+      var S = (window.SIMPLE || {})["p:" + p.k] || [];
+      out.push({
+        id: "p:" + p.k,
+        t: p.t,
+        img: img,
+        s: S[0] || cleanDesc((ENC[p.k] || {}).d || ""),
+        why: (S[1] || []).slice(0, 2),
+        when: (S[2] || []).slice(0, 1),
+        go: "#/p/" + p.k
+      });
+    }
+    function addC(c) {
+      if (seen["g" + c.id] || !c.ph) return;
+      seen["g" + c.id] = 1;
+      var S = (window.SIMPLE || {})["g:" + c.t] || [];
+      out.push({
+        id: "g:" + c.id,
+        t: c.t,
+        img: c.ph,
+        s: S[0] || cleanDesc((c.info || {}).d || ""),
+        why: (S[1] || []).slice(0, 2),
+        when: (S[2] || []).slice(0, 1),
+        go: "#/g/" + c.id
+      });
+    }
+    CATALOG.forEach(function (sec) {
+      if (topic !== "all" && topic !== "miss" && sec.id !== topic) return;
+      sec.subs.forEach(function (s) {
+        (s.types || []).forEach(addP);
+        (s.cards || []).forEach(addC);
+      });
+    });
+    if (topic === "miss") {
+      var due = dueKeys(state.cardMiss);
+      out = out.filter(function (x) {
+        return due.indexOf(x.id) >= 0;
+      });
+    }
+    return out;
+  }
+  function viewCardsHome() {
+    var miss = dueKeys(state.cardMiss).length;
+    var html =
+      '<div class="eyebrow">Обучение</div><h1 class="h-display">Карточки</h1>' +
+      '<p class="muted">Фото → вспомните, что это и для чего. Переверните карточку и честно ответьте: «Знаю» или «Повторить». Ошибки вернутся завтра.</p>' +
+      (miss
+        ? '<button class="artbtn" data-go="#/cards/miss"><span class="artbtn-i">' +
+          miss +
+          "</span><span><b>Повторить сегодня</b><small>карточки, в которых ошиблись</small></span></button>"
+        : "") +
+      '<div class="sgrid2">' +
+      stile("#/cards/all", "Все товары", photoOf("dw_universal"), 20, 0, "", 0, null, {
+        sub: cardDeck("all").length + " карточек, по 20 за раз",
+        nosplit: true
+      }) +
+      CATALOG.map(function (sec, i) {
+        var n = cardDeck(sec.id).length;
+        return n
+          ? stile("#/cards/" + sec.id, sec.t, secImg(sec), sec.hue, 0, "", i + 1, null, {
+              sub: n + " " + plural(n, "карточка", "карточки", "карточек"),
+              nosplit: true
+            })
+          : "";
+      }).join("") +
+      "</div>";
+    render(html, { title: "Карточки", back: "#/learn", tab: "learn", wide: true });
+  }
+  function startCards(topic) {
+    var deck = shuffle(cardDeck(topic)).slice(0, 20);
+    if (!deck.length) return viewCardsHome();
+    cardRun = { topic: topic, deck: deck, i: 0, ok: 0, bad: [], mode: (cardRun && cardRun.mode) || "photo" };
+    showCard();
+  }
+  function showCard() {
+    var R = cardRun;
+    if (!R) return viewCardsHome();
+    if (R.i >= R.deck.length) {
+      save();
+      return (
+        render(
+          '<div class="eyebrow">Карточки</div><h1 class="h-display">' +
+            R.ok +
+            " из " +
+            R.deck.length +
+            "</h1>" +
+            (R.bad.length
+              ? '<p class="muted">Повторить:</p><div class="fc-bad">' +
+                R.bad
+                  .map(function (x) {
+                    return '<button class="chip" data-go="' + x.go + '">' + esc(shortTitle(x.t)) + "</button>";
+                  })
+                  .join("") +
+                "</div>"
+              : '<p class="muted">Отлично — всё знаете!</p>') +
+            '<div class="stack" style="margin-top:18px"><button class="btn btn-primary btn-block" id="fcAgain">Ещё 20 карточек</button>' +
+            (R.bad.length ? '<button class="btn btn-block" data-go="#/cards/miss">Повторить ошибки</button>' : "") +
+            '<button class="btn btn-ghost btn-block" data-go="#/cards">Выбрать тему</button></div>',
+          { title: "Карточки", back: "#/cards", tab: "learn" }
+        ) ||
+        (document.getElementById("fcAgain").onclick = function () {
+          startCards(R.topic);
+        })
+      );
+    }
+    var x = R.deck[R.i];
+    var front =
+      R.mode === "photo"
+        ? '<div class="fc-ph"><img src="' +
+          esc(x.img) +
+          '" alt=""></div><div class="fc-q">Что это?<small>Вспомните название и для чего</small></div>'
+        : '<div class="fc-name">' +
+          esc(shortTitle(x.t)) +
+          '</div><div class="fc-q">Для чего и где применяют?<small>Нажмите, чтобы проверить</small></div>';
+    var html =
+      '<div class="fc-top"><span class="mono small muted">' +
+      (R.i + 1) +
+      " / " +
+      R.deck.length +
+      '</span><div class="fc-modes"><button data-m="photo"' +
+      (R.mode === "photo" ? ' class="on"' : "") +
+      '>Фото → что это</button><button data-m="name"' +
+      (R.mode === "name" ? ' class="on"' : "") +
+      ">Название → для чего</button></div></div>" +
+      '<div class="fc-bar"><i style="width:' +
+      (R.i / R.deck.length) * 100 +
+      '%"></i></div>' +
+      '<div class="fc-stage"><div class="fc-card" id="fcCard"><span class="fc-st fc-ok">ЗНАЮ</span><span class="fc-st fc-no">ПОВТОРИТЬ</span>' +
+      '<div class="fc-face fc-front">' +
+      front +
+      '</div><div class="fc-face fc-back"><div class="fc-mini"><img src="' +
+      esc(x.img) +
+      '" alt=""></div><div class="fc-body"><h2>' +
+      esc(x.t) +
+      "</h2><p>" +
+      esc(x.s) +
+      "</p>" +
+      (x.why.length ? '<div class="fc-lab">Для чего</div><p>' + esc(x.why.join("; ")) + "</p>" : "") +
+      (x.when.length ? '<div class="fc-lab">Когда брать</div><p>' + esc(x.when[0]) + "</p>" : "") +
+      "</div></div></div></div>" +
+      '<p class="fc-hint">Нажмите на карточку — перевернётся. Вправо — «знаю», влево — «повторить».</p>' +
+      '<div class="fc-btns"><button class="fc-b-no" id="fcNo">Повторить</button><button class="fc-b-ok" id="fcOk">Знаю</button></div>';
+    render(html, { title: "Карточки", back: "#/cards", tab: "learn" });
+    packImgs(app);
+    var c = document.getElementById("fcCard"),
+      x0 = null,
+      dx = 0;
+    function answer(ok) {
+      if (ok) {
+        R.ok++;
+        delete state.cardMiss[x.id];
+      } else {
+        R.bad.push(x);
+        state.cardMiss[x.id] = tomorrow();
+      }
+      c.style.transition = "transform .3s, opacity .3s";
+      c.style.transform = "translateX(" + (ok ? 480 : -480) + "px) rotate(" + (ok ? 20 : -20) + "deg)";
+      c.style.opacity = 0;
+      R.i++;
+      setTimeout(showCard, 240);
+    }
+    c.addEventListener("click", function () {
+      if (Math.abs(dx) < 6) c.classList.toggle("flip");
+    });
+    c.addEventListener("pointerdown", function (e) {
+      x0 = e.clientX;
+      dx = 0;
+      c.style.transition = "none";
+    });
+    c.addEventListener("pointermove", function (e) {
+      if (x0 === null) return;
+      dx = e.clientX - x0;
+      c.style.transform =
+        "translateX(" + dx + "px) rotate(" + dx / 18 + "deg)" + (c.classList.contains("flip") ? " rotateY(180deg)" : "");
+      c.querySelector(".fc-ok").style.opacity = Math.max(0, dx / 90);
+      c.querySelector(".fc-no").style.opacity = Math.max(0, -dx / 90);
+    });
+    function up() {
+      if (x0 === null) return;
+      x0 = null;
+      c.style.transition = "";
+      if (dx > 90) answer(true);
+      else if (dx < -90) answer(false);
+      else {
+        c.style.transform = "";
+        c.querySelectorAll(".fc-st").forEach(function (s) {
+          s.style.opacity = 0;
+        });
+      }
+      setTimeout(function () {
+        dx = 0;
+      }, 0);
+    }
+    c.addEventListener("pointerup", up);
+    c.addEventListener("pointercancel", up);
+    document.getElementById("fcOk").onclick = function () {
+      answer(true);
+    };
+    document.getElementById("fcNo").onclick = function () {
+      answer(false);
+    };
+    app.querySelectorAll(".fc-modes [data-m]").forEach(function (b) {
+      b.onclick = function () {
+        R.mode = b.getAttribute("data-m");
+        showCard();
+      };
+    });
+  }
+
+  // ---------- тренажёр «Клиент спрашивает» ----------
+  var TRAIN = null;
+  function trainPool() {
+    if (TRAIN) return TRAIN;
+    var BASE =
+      /бетон|кирпич|гипсокартон|гкл|блок|дерев|брус|металл|газобетон|пенобетон|плитк|потол|улиц|ванн|пустотел|полнотел|профил|стекл|пластик|сантехник|окн|двер|кровл|шланг|труб/i;
+    var TOOL =
+      /бур|сверл|уровн|ключ|бит[аы]?\b|пистолет|рулетк|молот|отвёрт|отверт|ножниц|перчат|очки|скотч|лента|кист|валик|шпател/i;
+    var out = [];
+    (window.TASKS || []).forEach(function (T, ti) {
+      T.items.forEach(function (it, ii) {
+        if (!salesLink(it[0]) || TOOL.test(refName(it[0])) || !BASE.test(it[1])) return;
+        out.push({
+          id: "t" + ti + "_" + ii,
+          q: T.t,
+          cond: it[1],
+          ans: it[0],
+          tip: T.tip,
+          also: T.items.filter(function (y) {
+            return y[0] !== it[0] && (TOOL.test(refName(y[0])) || !BASE.test(y[1]));
+          })
+        });
+      });
+    });
+    (window.CASES || []).forEach(function (C) {
+      if (!C.give || !C.give.length || !C.give[0][2] || !salesLink(C.give[0][2])) return;
+      out.push({
+        id: "c" + C.id,
+        q: C.t,
+        cond: C.base,
+        ans: C.give[0][2],
+        tip: C.why,
+        also: C.give
+          .slice(1)
+          .filter(function (g) {
+            return g[2];
+          })
+          .map(function (g) {
+            return [g[2], g[1]];
+          })
+      });
+    });
+    TRAIN = out;
+    return out;
+  }
+  var trainRun = null;
+  function startTrainer() {
+    var pool = trainPool(),
+      due = dueKeys(state.trainMiss);
+    var first = shuffle(
+        pool.filter(function (d) {
+          return due.indexOf(d.id) >= 0;
+        })
+      ),
+      rest = shuffle(
+        pool.filter(function (d) {
+          return due.indexOf(d.id) < 0;
+        })
+      );
+    trainRun = { items: first.concat(rest).slice(0, 10), i: 0, ok: 0, picked: null };
+    showTrain();
+  }
+  function showTrain() {
+    var R = trainRun;
+    if (!R) return startTrainer();
+    if (R.i >= R.items.length) {
+      save();
+      var html0 =
+        '<div class="eyebrow">Клиент спрашивает</div><h1 class="h-display">' +
+        R.ok +
+        " из " +
+        R.items.length +
+        "</h1>" +
+        '<p class="muted">' +
+        (R.ok === R.items.length ? "Отлично — все клиенты ушли довольными!" : "Ошибки вернутся в следующих раундах.") +
+        "</p>" +
+        '<div class="stack" style="margin-top:16px"><button class="btn btn-primary btn-block" id="trAgain">Ещё 10 клиентов</button><button class="btn btn-ghost btn-block" data-go="#/tests">К тестам</button></div>';
+      render(html0, { title: "Клиент спрашивает", back: "#/tests", tab: "test" });
+      document.getElementById("trAgain").onclick = startTrainer;
+      return;
+    }
+    var d = R.items[R.i];
+    if (!d.opts) {
+      var pool = trainPool(),
+        names = {};
+      names[refName(d.ans)] = 1;
+      // неправильные варианты — из той же группы товаров, чтобы было над чем подумать
+      var FAST = /дюбел|анкер|шуруп|саморез|болт|химанкер|molly|driva|бабочк|duotec|гвозд|хомут/i,
+        same = FAST.test(refName(d.ans));
+      var cand = shuffle(
+        pool.filter(function (x) {
+          return FAST.test(refName(x.ans)) === same;
+        })
+      ).concat(shuffle(pool.slice()));
+      var wrong = cand
+        .filter(function (x) {
+          var n = refName(x.ans);
+          if (names[n]) return false;
+          names[n] = 1;
+          return true;
+        })
+        .slice(0, 3)
+        .map(function (x) {
+          return x.ans;
+        });
+      d.opts = shuffle([d.ans].concat(wrong));
+    }
+    var answered = R.picked !== null;
+    var html =
+      '<div class="tr-top"><span class="mono small muted">Клиент ' +
+      (R.i + 1) +
+      " из " +
+      R.items.length +
+      '</span><span class="mono small muted">верно: ' +
+      R.ok +
+      "</span></div>" +
+      '<div class="tr-chat"><div class="tr-av">🧑</div><div class="tr-bub"><b>' +
+      esc(d.q) +
+      "</b><span>" +
+      esc(d.cond.charAt(0).toUpperCase() + d.cond.slice(1)) +
+      "</span><small>Что предложите?</small></div></div>" +
+      '<div class="tr-opts">' +
+      d.opts
+        .map(function (r, i) {
+          var cls = !answered ? "" : r === d.ans ? " ok" : i === R.picked ? " bad" : " dim",
+            img = linkImg(r);
+          return (
+            '<button class="tr-opt' +
+            cls +
+            '" data-i="' +
+            i +
+            '"' +
+            (answered ? " disabled" : "") +
+            ">" +
+            (img ? '<span class="tr-img"><img src="' + esc(img) + '" alt=""></span>' : '<span class="tr-img"></span>') +
+            "<span>" +
+            esc(shortTitle(refName(r))) +
+            "</span></button>"
+          );
+        })
+        .join("") +
+      "</div>" +
+      (answered
+        ? '<div class="tr-exp ' +
+          (d.opts[R.picked] === d.ans ? "ok" : "bad") +
+          '"><b>' +
+          (d.opts[R.picked] === d.ans ? "Верно!" : "Лучше: " + esc(shortTitle(refName(d.ans)))) +
+          "</b><p>" +
+          esc(d.tip || "") +
+          "</p>" +
+          (d.also && d.also.length
+            ? '<div class="fc-lab">Ещё предложите</div><section class="taskc ios tr-also"><div class="ios-card">' +
+              d.also
+                .slice(0, 4)
+                .map(function (y) {
+                  var h = salesLink(y[0]),
+                    img = linkImg(y[0]);
+                  return h
+                    ? '<button class="sale task-it" data-go="' +
+                        h +
+                        '">' +
+                        (img
+                          ? '<div class="sale-img"><img src="' + esc(img) + '" alt=""></div>'
+                          : '<div class="sale-img"></div>') +
+                        '<div class="sale-txt"><span class="sale-t">' +
+                        esc(shortTitle(refName(y[0]))) +
+                        '</span><span class="sale-a">' +
+                        esc(y[1]) +
+                        "</span></div></button>"
+                    : "";
+                })
+                .join("") +
+              "</div></section>"
+            : "") +
+          '<button class="btn btn-primary btn-block" id="trNext" style="margin-top:12px">Следующий клиент</button></div>'
+        : "");
+    render(html, { title: "Клиент спрашивает", back: "#/tests", tab: "test" });
+    packImgs(app);
+    app.querySelectorAll(".tr-opt").forEach(function (b) {
+      b.onclick = function () {
+        if (R.picked !== null) return;
+        R.picked = +b.getAttribute("data-i");
+        if (d.opts[R.picked] === d.ans) {
+          R.ok++;
+          delete state.trainMiss[d.id];
+        } else state.trainMiss[d.id] = tomorrow();
+        showTrain();
+      };
+    });
+    var nx = document.getElementById("trNext");
+    if (nx)
+      nx.onclick = function () {
+        R.i++;
+        R.picked = null;
+        showTrain();
+      };
+  }
+
+  // ---------- тренажёр «Собери комплект»: что продать вместе с товаром ----------
+  var kitRun = null;
+  function kitRef(k) {
+    return k.indexOf("g:") === 0 || k.indexOf("p:") === 0 ? k : "p:" + k;
+  }
+  function kitPool() {
+    return Object.keys(SALES).filter(function (k) {
+      var ids = (SALES[k] || []).filter(function (id) {
+        return SL[id] && salesLink(SL[id][3]);
+      });
+      return ids.length >= 2 && refName(kitRef(k)) && linkImg(kitRef(k));
+    });
+  }
+  function startKit() {
+    var pool = shuffle(kitPool());
+    kitRun = { items: pool.slice(0, 10), i: 0, ok: 0, sel: {}, done: false };
+    showKit();
+  }
+  function showKit() {
+    var R = kitRun;
+    if (!R || !R.items.length) return startKit();
+    if (R.i >= R.items.length) {
+      render(
+        '<div class="eyebrow">Собери комплект</div><h1 class="h-display">' +
+          R.ok +
+          " из " +
+          R.items.length +
+          "</h1>" +
+          '<p class="muted">' +
+          (R.ok === R.items.length
+            ? "Отлично: покупатели ушли со всем нужным."
+            : "Комплект без мелочей — это повторный визит покупателя. Попробуйте ещё раз.") +
+          "</p>" +
+          '<div class="stack" style="margin-top:16px"><button class="btn btn-primary btn-block" id="kitAgain">Ещё 10 покупателей</button><button class="btn btn-ghost btn-block" data-go="#/tests">К практике</button></div>',
+        { title: "Собери комплект", back: "#/tests", tab: "test" }
+      );
+      document.getElementById("kitAgain").onclick = startKit;
+      return;
+    }
+    var k = R.items[R.i],
+      ref = kitRef(k);
+    var right = (SALES[k] || [])
+      .filter(function (id) {
+        return SL[id] && salesLink(SL[id][3]);
+      })
+      .slice(0, 3);
+    if (!R.opts) {
+      var names = {};
+      right.forEach(function (id) {
+        names[SL[id][0]] = 1;
+      });
+      var other = shuffle(
+        Object.keys(SL).filter(function (id) {
+          return !names[SL[id][0]] && salesLink(SL[id][3]) && right.indexOf(id) < 0;
+        })
+      );
+      var wrong = [];
+      other.forEach(function (id) {
+        if (wrong.length < 6 - right.length && !names[SL[id][0]]) {
+          names[SL[id][0]] = 1;
+          wrong.push(id);
+        }
+      });
+      R.opts = shuffle(right.concat(wrong));
+    }
+    var html =
+      '<div class="tr-top"><span class="mono small muted">Покупатель ' +
+      (R.i + 1) +
+      " из " +
+      R.items.length +
+      '</span><span class="mono small muted">верно: ' +
+      R.ok +
+      "</span></div>" +
+      '<div class="tr-chat"><div class="tr-av">🧑</div><div class="tr-bub nolink"><b>Беру: ' +
+      esc(shortTitle(refName(ref))) +
+      "</b><small>Что ещё предложите? Выберите " +
+      right.length +
+      " " +
+      plural(right.length, "товар", "товара", "товаров") +
+      ".</small></div></div>" +
+      '<div class="kit-prod"><img src="' +
+      esc(linkImg(ref)) +
+      '" alt=""></div>' +
+      '<div class="tr-opts">' +
+      R.opts
+        .map(function (id, i) {
+          var r = SL[id],
+            img = linkImg(r[3]),
+            on = !!R.sel[id],
+            isR = right.indexOf(id) >= 0;
+          var cls = !R.done ? (on ? " on" : "") : isR ? " ok" : on ? " bad" : " dim";
+          return (
+            '<button class="tr-opt' +
+            cls +
+            '" data-id="' +
+            id +
+            '"' +
+            (R.done ? " disabled" : "") +
+            ">" +
+            (img ? '<span class="tr-img"><img src="' + esc(img) + '" alt=""></span>' : '<span class="tr-img"></span>') +
+            "<span>" +
+            esc(r[0]) +
+            "</span></button>"
+          );
+        })
+        .join("") +
+      "</div>";
+    if (!R.done)
+      html +=
+        '<button class="btn btn-primary btn-block" id="kitCheck" style="margin-top:12px"' +
+        (Object.keys(R.sel).length ? "" : " disabled") +
+        ">Проверить</button>";
+    else {
+      var good =
+        right.every(function (id) {
+          return R.sel[id];
+        }) &&
+        Object.keys(R.sel).every(function (id) {
+          return right.indexOf(id) >= 0;
+        });
+      html +=
+        '<div class="tr-exp ' +
+        (good ? "ok" : "bad") +
+        '"><b>' +
+        (good ? "Верно! Полный комплект." : "Полный комплект такой:") +
+        "</b>" +
+        right
+          .map(function (id) {
+            var r = SL[id];
+            return "<p><b>" + esc(r[0]) + ".</b> Спросите: «" + esc(r[1]) + "» " + esc(r[2]) + "</p>";
+          })
+          .join("") +
+        '<button class="btn btn-primary btn-block" id="kitNext" style="margin-top:12px">Следующий покупатель</button></div>';
+    }
+    render(html, { title: "Собери комплект", back: "#/tests", tab: "test" });
+    packImgs(app);
+    app.querySelectorAll(".tr-opt").forEach(function (b) {
+      b.onclick = function () {
+        if (R.done) return;
+        var id = b.getAttribute("data-id");
+        if (R.sel[id]) delete R.sel[id];
+        else R.sel[id] = 1;
+        showKit();
+      };
+    });
+    var ch = document.getElementById("kitCheck");
+    if (ch)
+      ch.onclick = function () {
+        R.done = true;
+        if (
+          right.every(function (id) {
+            return R.sel[id];
+          }) &&
+          Object.keys(R.sel).every(function (id) {
+            return right.indexOf(id) >= 0;
+          })
+        )
+          R.ok++;
+        showKit();
+      };
+    var nx = document.getElementById("kitNext");
+    if (nx)
+      nx.onclick = function () {
+        R.i++;
+        R.sel = {};
+        R.done = false;
+        R.opts = null;
+        showKit();
+        window.scrollTo(0, 0);
+      };
+  }
+
+  // ---------- путь новичка по дням ----------
+  var DIALOGS=[["Метрика", "Гайка для болта", "metric", [["Мне нужна гайка на этот болт М10.", "Что уточнить?", "Какой шаг резьбы?", "Какой размер ключа у старой гайки?", "Какова длина болта?", "Какого цвета болт?", "Для совместимости важны диаметр, шаг и направление резьбы."], ["Шаг не знаю, болт принёс с собой.", "Как проверить?", "Измерить резьбомером, не наворачивая гайку силой.", "Примерить гайку М10×1,5 с ключом.", "Измерить только диаметр стержня.", "Подобрать по высоте гайки.", "Резьбомер позволяет отличить крупный шаг от мелкого без повреждения."], ["Резьбомер показывает 1,25 мм, резьба правая.", "Что дать?", "Гайку М10×1,25 подходящего класса прочности.", "Гайку М10×1,5.", "Гайку М12×1,25.", "Гайку М10×1.", "Совпадение шага и диаметра обязательно; для ответственного узла проверяют класс прочности."]]], ["Перфорация", "Соединение бруса", "perfo", [["Нужен металлический уголок для бруса.", "Что спросить сначала?", "Какой узел, размеры бруса и какая нагрузка?", "Какой цвет уголка?", "Какой размер биты?", "Какая длина самореза уже есть?", "Тип соединения и усилия определяют требуемый крепёж."], ["Это ненесущая деревянная рама в сухом помещении, брус 50×50.", "Как выбирать уголок?", "По геометрии узла и доступной площади крепления.", "Только по толщине цинка.", "Только по числу отверстий.", "По самому длинному плечу независимо от узла.", "Обе стороны должны размещаться на брусе без опасного сближения крепежа с краями."], ["Уголок выбрали. Чем прикрутить?", "Что предложить?", "Крепёж для перфорированных соединителей по инструкции к уголку.", "Чёрные саморезы для ГКЛ.", "Любые саморезы с потайной головкой.", "Саморезы с буром для стали.", "Проверяют диаметр отверстия, головку, глубину и требования изготовителя."]]], ["Дюбельная техника", "Полка на стене", "dowels", [["Хочу повесить полку на стену.", "Первый вопрос?", "Из какого материала стена?", "Какой цвет полки?", "Какой длины сверло есть?", "Какую биту используете?", "Основание определяет вид дюбеля и механизм его работы."], ["Полнотелый бетон.", "Что ещё нужно?", "Вес с содержимым, вылет полки и параметры кронштейнов.", "Только ширина полки.", "Только число саморезов в упаковке.", "Только марка перфоратора.", "Вылет влияет на рычаг, а отверстия определяют совместимый крепёж."], ["Нагрузка небольшая, крепления четыре, параметры известны.", "Как комплектовать?", "Дюбели для бетона с совместимыми шурупами по таблице производителя.", "Driva для ГКЛ.", "Саморезы по дереву без дюбелей.", "Любые дюбели с шурупом того же диаметра.", "Нужно проверить нагрузку на узел, глубину анкеровки, диаметр шурупа и сверла."]]], ["Анкеры", "Ответственный кронштейн", "anchors", [["Нужны анкеры для крепления станка.", "Что выяснить?", "Основание, нагрузку, вибрацию и схему крепления.", "Только диаметр отверстия в станке.", "Только вес анкера.", "Только марку стали гайки.", "Динамика и состояние бетона важны для расчёта."], ["Бетон, станок вибрирует.", "Как выбирать анкер?", "По расчёту и допуску анкера к заданному основанию и воздействию.", "По самому большому диаметру в наличии.", "По весу станка, делённому на число анкеров.", "По максимальной длине шпильки.", "Вибрация требует проверки применимости; универсальный запас не заменяет расчёт."], ["Заказчик спрашивает, как затягивать клиновой анкер.", "Что объяснить?", "По инструкции, с контролем требуемого момента.", "До отказа длинным воротком.", "Максимальным режимом гайковёрта.", "До начала прокручивания шпильки.", "Неправильный момент может ухудшить работу анкера."]]], ["Строительная химия", "Химический анкер в кирпич", "chemanchor", [["Мне нужен химический анкер для кирпича.", "Что уточнить?", "Кирпич пустотелый или полнотелый, что крепим и какая нагрузка?", "Только размер картриджа.", "Только диаметр гайки.", "Только цвет состава.", "Тип кладки и нагрузка определяют пригодность системы."], ["Пустотелый кирпич.", "Что подобрать вместе с составом?", "Допущенную для этой кладки систему со шпилькой, сетчатой гильзой и расходниками.", "Любой состав и обычный распорный дюбель.", "Шпильку без гильзы для любого состава.", "Деревянный чопик и состав.", "Гильза применяется по инструкции конкретной системы, чтобы состав не уходил в пустоты."], ["Можно затянуть гайку сразу после установки шпильки?", "Что ответить?", "Нет, дождаться полного отверждения по температуре и инструкции.", "Да, если шпилька не двигается рукой.", "Да, если состав сверху перестал липнуть.", "Да, через пять минут при любой температуре.", "Рабочее время смеси и время полного отверждения различаются."]]], ["Саморезы", "Две деревянные детали", "screws", [["Мне саморезы по дереву, соединить две доски.", "Что уточнить?", "Толщины деталей, тип соединения и условия эксплуатации.", "Только цвет головки.", "Только породу дерева.", "Только размер коробки.", "Длина и исполнение зависят от геометрии, нагрузки и условий."], ["Верхняя доска 20 мм. Требуется 30 мм рабочей резьбы во второй, кончик 5 мм не считается.", "Какая минимальная длина по условию?", "55 мм.", "50 мм.", "45 мм.", "30 мм.", "20 + 30 + 5 = 55 мм; ещё проверяют форму головки, длину резьбы и толщину основания."], ["Нужно, чтобы доски плотно притянулись.", "Как избежать зазора?", "Неполная резьба с гладкой частью в верхней доске либо проходное отверстие.", "Нарезать резьбу в обеих досках без свободного прохода.", "Использовать более короткий шуруп, не входящий во вторую доску.", "Заменить шуруп на саморез с буром по металлу.", "Верхняя деталь должна свободно перемещаться при стягивании."]]]];
+  var dialogRun=null;
+  function dialogPage(id){
+    if(id===undefined || !/^\d+$/.test(id) || !DIALOGS[+id]){
+      dialogRun=null;render('<div class="stack"><div class="eyebrow">Практика</div><h1 class="h-display">Диалог с покупателем</h1><p class="muted">Отвечайте по очереди. Неправильный ответ можно исправить, но он не засчитывается с первой попытки.</p>'+DIALOGS.map(function(d,i){return entry('#/dialog/'+i,state.dialogDone[i]!=null?state.dialogDone[i]+' из 3':'3 шага',d[1],d[0]);}).join('')+'</div>',{title:'Диалог с покупателем',back:'#/tests',tab:'test'});return;
+    }
+    dialogRun={id:+id,i:0,right:0,wrong:false,picked:null,history:[]};dialogDraw();
+  }
+  function dialogDraw(){
+    var R=dialogRun,d=DIALOGS[R.id],steps=d[3],html='<div class="stack"><div class="eyebrow">'+esc(d[0])+'</div><h1 class="h-display">'+esc(d[1])+'</h1>';
+    if(R.i===steps.length){state.dialogDone[R.id]=R.right;save();html+='<section class="panel"><div class="score-big">'+R.right+' из '+steps.length+'</div><p>Верных ответов с первой попытки. '+(R.right===steps.length?'Задачу решили без ошибок.':'Повторите урок и попробуйте ещё раз.')+'</p></section><button class="btn btn-primary btn-block" data-go="#/dialog">Другие покупатели</button><button class="btn btn-block" data-go="#/m/'+d[2]+'">Повторить урок</button><button class="btn btn-block" id="dialogRetry">Начать заново</button></div>';render(html,{title:'Результат',back:'#/dialog',tab:'test'});document.getElementById('dialogRetry').onclick=function(){dialogPage(String(R.id));};return;}
+    var st=steps[R.i];if(!R.order)R.order=shuffle([0,1,2,3]);
+    html+='<div class="qhead"><span class="eyebrow">Шаг '+(R.i+1)+' из '+steps.length+'</span></div><div class="meter light"><span style="width:'+pct(R.i/steps.length)+'%"></span></div>'+
+    R.history.map(function(h){return '<div class="panel"><span class="eyebrow">Покупатель</span><p>'+esc(h[0])+'</p><span class="eyebrow">Ваш ответ</span><p>'+esc(h[1])+'</p></div>';}).join('')+
+    '<section class="panel"><div class="eyebrow">Покупатель</div><h2 class="h2">'+esc(st[0])+'</h2></section><h2 class="h2">'+esc(st[1])+'</h2><div class="opts" id="dialogOpts">'+R.order.map(function(k,i){return '<button class="opt '+(R.picked===k?(k===0?'right':'wrong'):'')+'" data-dopt="'+k+'" '+(R.picked===0||R.picked===k?'disabled':'')+'><span class="letter">'+'АБВГ'[i]+'</span><span>'+esc(st[2+k])+'</span></button>';}).join('')+'</div>'+
+    (R.picked===null?'':'<div class="explain"><b>'+(R.picked===0?'Верно. ':'Попробуйте ещё раз. ')+'</b>'+esc(st[6])+'</div>')+(R.picked===0?'<button class="btn btn-primary btn-block" id="dialogNext">'+(R.i+1===steps.length?'Показать результат':'Ответ покупателя')+'</button>':'')+'</div>';
+    render(html,{title:'Диалог с покупателем',back:'#/dialog',tab:'test'});
+    document.getElementById('dialogOpts').onclick=function(e){var b=e.target.closest('[data-dopt]');if(!b||R.picked===0)return;var k=+b.getAttribute('data-dopt');R.picked=k;if(k===0){if(!R.wrong)R.right++;}else R.wrong=true;dialogDraw();var f=document.querySelector('.explain');if(f)f.scrollIntoView({block:'nearest'});};
+    var btn=document.getElementById('dialogNext');if(btn)btn.onclick=function(){R.history.push([st[0],st[2]]);R.i++;R.picked=null;R.wrong=false;R.order=null;dialogDraw();};
+  }
+
+  var PATH_STAGES = [
+    ['Основы работы', ['base','measure']],
+    ['Метрика', ['metric','coat','strength']],
+    ['Саморезы, инструмент и перфорация', ['screws','drills','perfo','nails']],
+    ['Дюбельная техника и анкеры', ['dowels','anchors','fit']],
+    ['Строительная химия', ['safety','chemanchor','foam','sealant','glue','solvents','paint']],
+    ['Остальной ассортимент', ['roof1','roof2','roof3','discs','cable','install']],
+    ['Работа с покупателем', ['cases']]
+  ];
+  function pathStages(){
+    var used={}, stages=PATH_STAGES.map(function(r){return {title:r[0],mods:r[1].map(function(id){used[id]=true;return byId[id];}).filter(Boolean)};});
+    var extra=MODULES.filter(function(m){return !used[m.id];});
+    if(extra.length)stages.push({title:'Дополнительные уроки',mods:extra});
+    return stages.filter(function(r){return r.mods.length;});
+  }
+  function pathModules(){return [].concat.apply([],pathStages().map(function(r){return r.mods;}));}
+  function guidedDone(m){return !!state.studied[m.id] && state.best[m.id]!=null && state.best[m.id]>=PASS;}
+  function nextGuided(){return pathModules().find(function(m){return !guidedDone(m);})||null;}
+  function guidedUrl(m){return '#/path/'+(state.studied[m.id]?'quiz/':'lesson/')+m.id;}
+  function viewPath(){
+    var mods=pathModules(), next=nextGuided(), done=mods.filter(guidedDone).length;
+    var html='<div class="stack"><div class="eyebrow">Обучение с нуля</div><h1 class="h-display">Путь новичка</h1><p class="muted">Читайте урок, затем сдавайте его тест на '+pct(PASS)+'%. Рекомендуемый темп — 1–3 урока в день. Темы не заблокированы.</p>'+ 
+      '<section class="panel"><div class="row"><b>Прогресс</b><span>'+done+' из '+mods.length+'</span></div><div class="meter light"><span style="width:'+pct(done/mods.length)+'%"></span></div>'+
+      (next?'<p><b>Следующий шаг:</b> '+esc(next.title)+'</p><button class="btn btn-primary btn-block" data-go="'+guidedUrl(next)+'">'+(state.studied[next.id]?'Пройти тест урока':'Открыть урок')+'</button>':'<button class="btn btn-primary btn-block" data-go="#/exam">Сдать итоговый экзамен</button>')+'</section>'+
+      pathStages().map(function(r,i){var n=r.mods.filter(guidedDone).length;return '<section class="path-day '+(n===r.mods.length?'done':r.mods.indexOf(next)>=0?'cur':'')+'"><div class="path-h"><b>'+ (i+1)+'. '+esc(r.title)+'</b><span>'+n+' из '+r.mods.length+'</span></div>'+r.mods.map(function(m){var st=moduleStatus(m);return '<button class="path-m" data-go="#/path/lesson/'+m.id+'"><span class="mono small muted">'+esc(m.code)+'</span><span>'+esc(m.title)+'</span><span class="pill '+st.cls+'">'+esc(st.text)+'</span></button>';}).join('')+'</section>';}).join('')+
+      '<section class="path-day"><div class="path-h"><b>Финал</b><span>Практика</span></div><button class="path-m" data-go="#/dialog"><span></span><span>Диалог с покупателем</span><span class="pill pill-new">тренажёр</span></button><button class="path-m" data-go="#/exam"><span></span><span>Итоговый экзамен</span><span class="pill pill-new">50 вопросов</span></button></section></div>';
+    render(html,{title:'Путь новичка',back:'#/',tab:'home'});
+  }
+
+  // ---------- быстрый подбор: 3 вопроса ----------
+  var QP = { base: null, load: null };
+  var QP_BASE = [
+    ["concrete", "Бетон", "mat_concrete"],
+    ["brick", "Кирпич полнотелый", "mat_brick"],
+    ["hollow", "Кирпич пустотелый, блок", "mat_brick_hollow"],
+    ["gas", "Газобетон, пеноблок", "mat_gasblock"],
+    ["gkl", "Гипсокартон", "mat_gkl"],
+    ["wood", "Дерево", "mat_wood"]
+  ];
+  var QP_LOAD = [
+    ["light", "Лёгкое до 5 кг", "картина, часы, зеркало"],
+    ["mid", "Среднее 5–30 кг", "полка, шкафчик, карниз"],
+    ["heavy", "Тяжёлое 30–100 кг", "бойлер, телевизор, кухонный шкаф"],
+    ["ceil", "На потолок", "люстра, подвес, сушилка"],
+    ["dyn", "Рывки и качание", "качели, груша, турник, ворота"]
+  ];
+  // [ссылка, когда/размер, своё название] — ссылка «g:Карточка|Вид» ведёт прямо на вид товара
+  var QP_R = {
+    concrete: {
+      light: [
+        ["g:Дюбель распорный", "6×30–6×40, сверло 6 мм — основной выбор"],
+        ["g:Дюбель универсальный", "6×36 — если не уверены, что стена бетонная"],
+        ["g:Дюбель-гвозди", "6×40 — плинтус, профиль, кабель-канал, забить молотком"],
+        ["g:Шуруп по бетону", "без дюбеля, сверло 6 мм"],
+        ["g:Дюбель с крюком", "сразу с крючком — картины, вешалки"]
+      ],
+      mid: [
+        ["g:Дюбель распорный", "8×50, сверло 8 мм"],
+        ["g:Дюбель универсальный", "8×50–8×65"],
+        ["g:Дюбель фасадный", "8–10 мм — полки и шкафы через брус или раму"],
+        ["g:Шуруп по бетону", "7,5 мм — быстро, без дюбеля"],
+        ["g:Анкеры с внутренней резьбой|Латунный", "латунный анкер под винт"],
+        ["g:Дюбель металлический (MUD)", "у печей, котлов, дымоходов — не горит"]
+      ],
+      heavy: [
+        ["g:Анкерные болты с гайкой", "10–12 мм, бойлер, кронштейн ТВ, стеллаж"],
+        ["g:Анкеры клиновые", "10–12 мм — самый прочный, через деталь"],
+        ["g:Анкерные болты", "под шестигранник, 10–12 мм"],
+        ["g:Анкеры двухраспорные", "очень тяжёлое и ответственное"],
+        ["g:Анкеры с внутренней резьбой|Забиваемый", "под шпильку или болт"],
+        ["p:ch_easf", "химанкер — максимум прочности, у края плиты"]
+      ],
+      ceil: [
+        ["g:Анкерные болты с кольцом и полукольцом|С крюком", "люстра, подвес"],
+        ["g:Анкерные болты с кольцом и полукольцом|С кольцом", "сушилка, растяжка"],
+        ["g:Анкеры с внутренней резьбой|Забиваемый", "потолок на шпильке"],
+        ["g:Анкеры потолочные (зонтик)|По бетону, кирпичу, камню", "лёгкая люстра"],
+        ["g:Анкеры клиновые", "тяжёлое под потолком"]
+      ],
+      dyn: [
+        ["g:Анкерные болты с кольцом и полукольцом|Качельный", "анкер-крюк качельный"],
+        ["g:Анкеры клиновые", "12 мм, запас ×3"],
+        ["p:ch_easf", "химанкер со шпилькой М12 и рым-гайкой"],
+        ["g:Дюбель с крюком", "качельный дюбель-крюк HX-12 — для лёгких качелей"],
+        ["g:Крепление для качелей", "подвес качелей"]
+      ]
+    },
+    brick: {
+      light: [
+        ["g:Дюбель распорный", "6×40"],
+        ["g:Дюбель универсальный", "6×36"],
+        ["g:Дюбель-гвозди", "плинтус, профиль"],
+        ["g:Дюбель фасадный", "через брус или раму"],
+        ["g:Дюбель с крюком", "с крючком"]
+      ],
+      mid: [
+        ["g:Дюбель распорный", "8×50"],
+        ["g:Дюбель универсальный", "8×65 — держит и в полном, и в пустотелом"],
+        ["g:Дюбель фасадный", "через брус или раму"],
+        ["g:Шуруп по бетону", "без дюбеля"],
+        ["g:Дюбель металлический (MUD)", "у печей и котлов"]
+      ],
+      heavy: [
+        ["g:Анкерные болты с гайкой", "10 мм — не ближе 10 см к краю кирпича"],
+        ["p:ch_easf", "химанкер — самый надёжный"],
+        ["g:Дюбель фасадный", "10 мм, длинный"]
+      ],
+      ceil: [
+        ["g:Анкерные болты с кольцом и полукольцом|С крюком", "крюк под люстру"],
+        ["p:ch_easf", "химанкер со шпилькой"]
+      ],
+      dyn: [
+        ["p:ch_easf", "химанкер, шпилька М12 + рым-гайка"],
+        ["p:ch_stud", "шпилька для химанкера"],
+        ["g:Крепление для качелей", "подвес качелей"]
+      ]
+    },
+    hollow: {
+      light: [
+        ["g:Дюбель универсальный", "6×36 — завяжется узлом, сверлить без удара"],
+        ["g:Дюбель фасадный", "8 мм, сквозь деталь — захватит 2–3 перегородки"],
+        ["g:Дюбель для гипсокартона|Fischer", "Fischer DuoTec — опрокидной, для пустот"],
+        ["g:Дюбель с крюком", "универсальные с крючком RUO, RUC, SFXL"]
+      ],
+      mid: [
+        ["g:Дюбель универсальный", "8×65–10×80"],
+        ["g:Дюбель фасадный", "длинный, через деталь — минимум 2 перегородки"],
+        ["g:Дюбель для гипсокартона|Fischer", "Fischer DuoTec"]
+      ],
+      heavy: [
+        ["p:ch_pesf", "химанкер для пустотелых оснований"],
+        ["p:chem_sleeve", "обязательно сетчатая гильза"],
+        ["p:ch_stud", "шпилька"],
+        ["g:Дюбель фасадный", "10 мм, длинный"]
+      ],
+      ceil: [
+        ["p:chem_sleeve", "химанкер с сетчатой гильзой"],
+        ["g:Анкеры потолочные (зонтик)|По гипсокартону", "в пустотную плиту перекрытия"],
+        ["g:Дюбель для гипсокартона|Fischer", "DuoTec — лёгкое"]
+      ],
+      dyn: [
+        ["p:ch_pesf", "химанкер для пустотелых"],
+        ["p:chem_sleeve", "с сетчатой гильзой"],
+        ["p:ch_stud", "шпилька М12"]
+      ]
+    },
+    gas: {
+      light: [
+        ["g:Дюбель для пенобетона", "Sormat, ПБ, TAIL — спиральные и с крупными рёбрами"],
+        ["g:Дюбель универсальный", "длинный 8×65"],
+        ["g:Дюбель фасадный", "8 мм, от 80 мм в блоке, сверлить без удара"]
+      ],
+      mid: [
+        ["g:Дюбель для пенобетона", "10 мм"],
+        ["g:Дюбель универсальный", "10×80"],
+        ["g:Дюбель фасадный", "длинный 10 мм, через брус"]
+      ],
+      heavy: [
+        ["p:ch_pesf", "химанкер — единственный надёжный вариант"],
+        ["p:chem_sleeve", "с гильзой"],
+        ["p:ch_stud", "шпилька"]
+      ],
+      ceil: [["p:ch_pesf", "химанкер со шпилькой"]],
+      dyn: [
+        ["p:ch_pesf", "химанкер, большой запас"],
+        ["p:ch_stud", "шпилька М12"]
+      ]
+    },
+    gkl: {
+      light: [
+        ["g:Дюбель для гипсокартона|Wkret-met", "Driva нейлон DRN и металлический DRZN — вкручиваются в лист"],
+        ["g:Дюбель для гипсокартона|Без марки (Китай)", "«Бабочка» и Driva со сверлом"],
+        ["g:Дюбель для гипсокартона|Другие марки", "PBA, PBAM, TWIN — с шурупом"],
+        ["g:Дюбель универсальный", "складывается за листом — только лёгкое"],
+        ["g:Дюбель с крюком", "универсальные с крючком"]
+      ],
+      mid: [
+        ["g:Дюбель MOLLY металлический", "раскрывается за листом, 2–4 точки"],
+        ["g:Дюбель для гипсокартона|Fischer", "Fischer DuoTec — опрокидной, держит больше всех"],
+        ["g:Дюбель для гипсокартона|Wkret-met", "Driva металлический DRZN"],
+        ["g:Дюбель для гипсокартона|Другие марки", "PBAM усиленный"]
+      ],
+      heavy: [
+        ["g:Дюбель MOLLY металлический", "4 точки и больше"],
+        ["g:Дюбель для гипсокартона|Fischer", "DuoTec, 4 точки"],
+        ["g:Саморезы конструкционные", "лучше всего — в профиль или закладной брус за листом"]
+      ],
+      ceil: [
+        ["g:Анкеры потолочные (зонтик)|По гипсокартону", "зонтик с крюком — люстра"],
+        ["g:Дюбель MOLLY металлический", "с кольцом или крюком (R, RO)"],
+        ["g:Дюбель для гипсокартона|Fischer", "DuoTec"]
+      ],
+      dyn: [
+        ["g:Анкеры клиновые", "только сквозь лист в бетон или кирпич за ним"],
+        ["g:Анкерные болты с кольцом и полукольцом|С крюком", "в перекрытие над ГКЛ"]
+      ]
+    },
+    wood: {
+      light: [
+        ["g:Саморезы универсальные", "3,5–4 мм, жёлтые или белые"],
+        ["g:Шуруп-полукольцо", "повесить на крючок"],
+        ["g:Шуруп-кольцо", "привязать, повесить"]
+      ],
+      mid: [
+        ["g:Саморезы универсальные", "5–6 мм, длиннее"],
+        ["g:Саморезы конструкционные", "брус, полки на нагрузку"],
+        ["g:Уголок равносторонний", "полка или брус к стене"]
+      ],
+      heavy: [
+        ["g:Шуруп с шестигранной головой", "глухарь 8–10 мм + увеличенная шайба"],
+        ["g:Саморезы конструкционные", "8–10 мм"],
+        ["g:Болт, неполная резьба (DIN 931)", "насквозь с гайкой"],
+        ["g:Шайба увеличенная (DIN 9021)", "под головку и гайку"]
+      ],
+      ceil: [
+        ["g:Шуруп-кольцо", "в балку, засверлить"],
+        ["g:Шуруп с шестигранной головой", "глухарь в балку"],
+        ["g:Рым-болт", "насквозь через балку"]
+      ],
+      dyn: [
+        ["g:Шуруп с шестигранной головой", "глухарь 10–12 мм"],
+        ["g:Болт, неполная резьба (DIN 931)", "насквозь с шайбами"],
+        ["g:Крепление для качелей", "подвес качелей к балке"]
+      ]
+    }
+  };
+  function viewQuick() {
+    var step = !QP.base ? 1 : !QP.load ? 2 : 3,
+      html =
+        '<div class="eyebrow">Быстрый подбор</div><h1 class="h-display">' +
+        (step === 1 ? "Какая стена?" : step === 2 ? "Что вешаем?" : "Что взять") +
+        "</h1>" +
+        '<div class="qp-steps"><i class="on"></i><i' +
+        (step > 1 ? ' class="on"' : "") +
+        "></i><i" +
+        (step > 2 ? ' class="on"' : "") +
+        "></i></div>";
+    if (step === 1)
+      html +=
+        '<div class="qp-grid">' +
+        QP_BASE.map(function (b) {
+          return (
+            '<button class="qp-b" data-b="' +
+            b[0] +
+            '"><span class="qp-img"><img src="' +
+            esc(photoOf(b[2])) +
+            '" alt=""></span><b>' +
+            b[1] +
+            "</b></button>"
+          );
+        }).join("") +
+        "</div>";
+    else if (step === 2)
+      html +=
+        '<p class="muted">' +
+        esc(
+          QP_BASE.filter(function (b) {
+            return b[0] === QP.base;
+          })[0][1]
+        ) +
+        '</p><div class="qp-list">' +
+        QP_LOAD.map(function (l) {
+          return '<button class="qp-l" data-l="' + l[0] + '"><b>' + l[1] + "</b><small>" + l[2] + "</small></button>";
+        }).join("") +
+        "</div>";
+    else {
+      var res = QP_R[QP.base][QP.load];
+      html +=
+        '<p class="muted">' +
+        esc(
+          QP_BASE.filter(function (b) {
+            return b[0] === QP.base;
+          })[0][1]
+        ) +
+        " · " +
+        esc(
+          QP_LOAD.filter(function (l) {
+            return l[0] === QP.load;
+          })[0][1]
+        ) +
+        "</p>" +
+        '<section class="ios-sec taskc ios"><div class="ios-card">' +
+        res
+          .map(function (r) {
+            var h = salesLink(r[0]),
+              img = linkImg(r[0]);
+            return (
+              '<button class="sale task-it" data-go="' +
+              (h || "#/enc") +
+              '">' +
+              (img ? '<div class="sale-img"><img src="' + esc(img) + '" alt=""></div>' : '<div class="sale-img"></div>') +
+              '<div class="sale-txt"><span class="sale-t">' +
+              esc(shortTitle(refName(r[0]))) +
+              '</span><span class="sale-a">' +
+              esc(r[1]) +
+              "</span></div></button>"
+            );
+          })
+          .join("") +
+        "</div></section>" +
+        (QP.load === "dyn" || QP.load === "ceil"
+          ? '<div class="callout warn"><b>ВАЖНО</b><span>Над людьми и с рывками — только с большим запасом прочности. Вес × 3.</span></div>'
+          : "") +
+        '<p class="small muted">Сверло — того же диаметра, что дюбель или анкер. Глубина — длина дюбеля + 5–10 мм.</p>';
+    }
+    html +=
+      '<div class="stack" style="margin-top:14px">' +
+      (step > 1 ? '<button class="btn btn-ghost btn-block" id="qpBack">Назад</button>' : "") +
+      (step === 3
+        ? '<button class="btn btn-block" id="qpReset">Подобрать заново</button><button class="btn btn-ghost btn-block" data-go="#/pick">Подробный подбор по задаче</button>'
+        : "") +
+      "</div>";
+    render(html, { title: "Быстрый подбор", back: "#/tests", tab: "test" });
+    packImgs(app);
+    app.querySelectorAll("[data-b]").forEach(function (b) {
+      b.onclick = function () {
+        QP.base = b.getAttribute("data-b");
+        viewQuick();
+      };
+    });
+    app.querySelectorAll("[data-l]").forEach(function (b) {
+      b.onclick = function () {
+        QP.load = b.getAttribute("data-l");
+        viewQuick();
+      };
+    });
+    var bk = document.getElementById("qpBack");
+    if (bk)
+      bk.onclick = function () {
+        if (QP.load) QP.load = null;
+        else QP.base = null;
+        viewQuick();
+      };
+    var rs = document.getElementById("qpReset");
+    if (rs)
+      rs.onclick = function () {
+        QP = { base: null, load: null };
+        viewQuick();
+      };
+  }
+
+  // ---------- «что продать вместе» из задач покупателей ----------
+  function withFromTasks(skeys) {
+    var ct = "";
+    (skeys || []).forEach(function (k) {
+      if (!ct && k.indexOf("g:") === 0) ct = k.slice(2).split("|")[0];
+      if (!ct && k.indexOf("p:") === 0) ct = k;
+    });
+    if (!ct) return "";
+    var ref = ct.indexOf("p:") === 0 ? ct : "g:" + ct,
+      seen = {},
+      out = [];
+    (window.TASKS || []).forEach(function (T) {
+      if (
+        !T.items.some(function (it) {
+          return it[0] === ref;
+        })
+      )
+        return;
+      T.items.forEach(function (it) {
+        if (it[0] === ref || seen[it[0]] || !salesLink(it[0])) return;
+        seen[it[0]] = 1;
+        out.push(it);
+      });
+    });
+    if (!out.length) return "";
+    return (
+      '<section class="taskc ios"><div class="ios-card">' +
+      out
+        .slice(0, 6)
+        .map(function (it) {
+          var img = linkImg(it[0]);
+          return (
+            '<button class="sale task-it" data-go="' +
+            salesLink(it[0]) +
+            '">' +
+            (img
+              ? '<div class="sale-img"><img src="' + esc(img) + '" alt="" loading="lazy"></div>'
+              : '<div class="sale-img"></div>') +
+            '<div class="sale-txt"><span class="sale-t">' +
+            esc(shortTitle(refName(it[0]))) +
+            '</span><span class="sale-a">' +
+            esc(it[1]) +
+            "</span></div></button>"
+          );
+        })
+        .join("") +
+      "</div></section>"
+    );
+  }
+
+/* Маршрутизатор: адрес страницы (#/...) → нужный экран.
+   Части src/app/*.js склеиваются по порядку имён в одну функцию (см. tools/build.py). */
+  // ---------- router ----------
+  function go(hash) {
+    if (location.hash === hash) route();
+    else location.hash = hash;
+  }
+  function route() {
+    var h = (location.hash || "#/").replace(/^#/, "");
+    var parts = h.split("/").filter(Boolean);
+    confirmReset = confirmReset && parts[0] === "results";
+    if (!parts.length) return viewHome();
+    if(resumeDraft())return;
+    // тесты уроков работают, экзамен и общие тесты пока выключены
+    if (TESTS_OFF && /^(exam|squiz|mistakes)$/.test(parts[0])) return go("#/");
+    switch (parts[0]) {
+      case "learn":
+        return parts[1] ? viewLearnSec(parts[1]) : viewLearn();
+      case "topics":
+    let labels={ask:'Что спросить у покупателя',rig:'Такелаж и тросы',furn:'Мебельные петли'};
+    SITE.forEach(s=>labels[s[0]]=s[1]);MODULES.forEach(m=>labels[m.id]=m.title);
+    if(parts[1]&&BANK[parts[1]])return startQuiz('topic',shuffle(BANK[parts[1]]),labels[parts[1]]||parts[1],'#/topics');
+    return render('<div class="stack"><h1 class="h-display">Тесты по темам</h1>'+Object.keys(BANK).filter(k=>BANK[k].length).sort((a,b)=>(labels[a]||a).localeCompare(labels[b]||b,'ru')).map(k=>entry('#/topics/'+k,BANK[k].length,labels[k]||k,'Пройти тест')).join('')+'</div>',{title:'Темы',back:'#/',tab:'test'});
+    case "cup":return league(parts[1]);case "squiz":
+        return startSecQuiz(parts[1]);
+      case "howto":
+        return viewHowto(parts[1]);
+      case "m":
+        return viewModule(parts[1]);
+      case "tests":
+        return viewTests();
+      case "test-bank":return viewTestBank();
+      case "settings":return viewSettings();
+      case "quiz":
+        return startModuleQuiz(parts[1]);
+      case "exam":
+        return startExam();
+      case "photoquiz":
+        return startPhotoQuiz();
+      case "mistakes":
+        return startMistakes();
+      case "calc-tools": return fcTools(parts[1]);
+      case "cheat":
+        return viewCheat();
+      case "look":
+        cheatMode = "look";
+        return viewCheat();
+      case "montage":return parts[1]?montageStart(parts[1]):montageHome();
+      case "compare":return comparePage(parts[1],parts[2]);
+      case "enc":
+        encQuery = "";
+        return viewEnc();
+      case "pick":
+        encQuery = "";
+        return viewPick();
+      case "coat":
+        return viewCoat(parts[1]);
+      case "case":
+        return viewCase(parts[1]);
+      case "p":
+        return viewProduct(parts[1]);
+      case "l":
+        return viewLine(parts[1]);
+      case "g":
+        return mdGoods(parts[1]);
+      case "gt":
+        return GTYPE[parts[1]] ? mdGoods(GTYPE[parts[1]].card.id, parts[1]) : go("#/enc");
+      case "w":
+        return viewWiz(parts[1], parts[2]);
+      case "e":
+        return viewEncy(parts[1], parts[2]);
+      case "ca":
+        encQuery = "";
+        return viewSub(parts[1], parts[2], true);
+      case "cg":
+        return viewChemGroup(parts[1], parts[2], +parts[3] || 0, parts[4]);
+      case "c":
+        encQuery = "";
+        return parts[2] ? viewSub(parts[1], parts[2]) : viewSection(parts[1]);
+      case "results":
+        return viewResults();
+      case "din":
+        return viewDin();
+      case "art":
+        return parts[1] ? viewArt(parts[1]) : viewArtIndex();
+      case "cards":
+        return parts[1] ? startCards(parts[1]) : viewCardsHome();
+      case "trainer":
+        return startTrainer();
+      case "kit":
+        return startKit();
+      case "ask":
+        return startQuiz("ask", shuffle(ASK_Q).slice(0, 10), "Что спросить у покупателя", "#/tests");
+      case "path":
+        if(parts[1]==="lesson" && byId[parts[2]])return viewModule(parts[2],true);
+        if(parts[1]==="quiz" && byId[parts[2]])return startModuleQuiz(parts[2],true);
+        return viewPath();
+      case "dialog":return dialogPage(parts[1]);
+      case "quick":
+        return viewQuick();
+      default:
+        return viewHome();
+    }
+  }
+  document.addEventListener("click", function (e) {
+    var el = e.target.closest("[data-go]");
+    if (!el) return;
+    // ссылка внутри карточки ведёт туда, куда написано, а не туда, куда ведёт вся карточка
+    var a = e.target.closest("a[href]");
+    if (a && a !== el && el.contains(a)) return;
+    e.preventDefault();
+    go(el.getAttribute("data-go"));
+  });
+
+  window.addEventListener("hashchange", route);
+  route();
+})();
+
+</script>
+<script>(function(){function run(){var s=document.querySelectorAll('script[type="text/x-prokrep"]');for(var i=0;i<s.length;i++){var e=document.createElement('script');e.text=s[i].text;s[i].parentNode.removeChild(s[i]);document.body.appendChild(e);}}if(window.requestAnimationFrame)requestAnimationFrame(function(){setTimeout(run,0)});else setTimeout(run,0);})();</script>
+<script></script>
+</body>
+</html>
